@@ -8,7 +8,8 @@ beats, places images, adds voiceover, word-by-word caption timing,
 scene-mood BGM/SFX, camera movement, and renders the final MP4 — a long
 1080p video and a vertical Short, from the same project.
 
-It is used in production for the ECHOES UNSEALED channel's videos
+It is used in production for the
+[ECHOES UNSEALED](https://www.youtube.com/@EchoesUnsealedOfficial) channel's videos
 (~7 long masters and 16+ Short parts made so far; the honest catalog is
 in [CATALOG.md](CATALOG.md)).
 
