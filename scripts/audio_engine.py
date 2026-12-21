@@ -124,10 +124,18 @@ def synth_sfx(name, fs, rng):
     return (w / peak * 0.35).astype(np.float32)
 
 
-def clean_voice(x, fs):
-    """Even out the level, trim long silences. Returns (audio, trimmed_sec)."""
+def clean_voice(x, fs, trim_silence=False):
+    """Even out the level. Silence is NOT trimmed by default: trimming
+    shifts narration away from scene/caption timing and cuts the ending
+    when the renderer uses -shortest. Returns (audio, trimmed_sec)."""
     x = x.astype(np.float32)
     x = x - np.mean(x)
+    if not trim_silence:
+        y = x
+        trimmed = 0.0
+        rms = np.sqrt(np.mean(y ** 2)) + 1e-9
+        y = np.clip(y * (0.16 / rms), -0.95, 0.95)
+        return y.astype(np.float32), trimmed
     # trim silence > 0.9s down to 0.35s
     frame = int(fs * 0.05); keep = int(0.35 / 0.05)
     loud = [np.max(np.abs(x[i:i + frame])) > 0.02 for i in range(0, len(x), frame)]

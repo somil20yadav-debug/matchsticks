@@ -157,6 +157,40 @@ def mock_images(project_dir, scenes, size=(960, 540)):
     return img_dir
 
 
+# ---------- thumbnail (always generated separately, never a video frame) ----------
+THUMBNAIL_FILES = ("thumbnail.jpg", "thumbnail.png", "thumbnail.webp",
+                   "thumbnail-final.jpg", "thumbnail-final.png")
+
+
+def thumbnail_status(project_dir):
+    """A thumbnail must be its own generated file in exports/.
+
+    Matchsticks never cuts a thumbnail out of the rendered video: a frame
+    grab is blurry, badly composed, and was explicitly rejected in
+    production. Missing file = clear warning + the prompt to generate it.
+    """
+    exports = os.path.join(project_dir, "exports")
+    for name in THUMBNAIL_FILES:
+        path = os.path.join(exports, name)
+        if os.path.exists(path):
+            return {"present": True, "path": path, "source": "separate_file",
+                    "warning": None}
+    meta = {}
+    meta_path = os.path.join(project_dir, "pack_meta.json")
+    if os.path.exists(meta_path):
+        meta = json.load(open(meta_path, encoding="utf-8"))
+    spec = meta.get("thumbnail_spec") or {}
+    ideas = meta.get("thumbnail_ideas") or []
+    prompt = spec.get("prompt") or (ideas[0] if ideas else "")
+    return {"present": False, "path": None, "source": "missing",
+            "expected_file": os.path.join(exports, "thumbnail.jpg"),
+            "prompt": prompt,
+            "warning": ("THUMBNAIL MISSING: generate it separately and save as "
+                        "exports/thumbnail.jpg (1280x720). Do not cut it from "
+                        "a video frame."
+                        + (f" Prompt: {prompt}" if prompt else ""))}
+
+
 # ---------- quality check ----------
 def quality_check(project_dir):
     scenes = read_scenes(project_dir)
@@ -187,8 +221,12 @@ def quality_check(project_dir):
     vo = os.path.join(project_dir, "VO.wav")
     if not os.path.exists(vo):
         warnings.append("no VO.wav — the voice step is still pending")
+    thumb = thumbnail_status(project_dir)
+    if not thumb["present"]:
+        warnings.append(thumb["warning"])
     return {"ok": not problems, "problems": problems, "warnings": warnings,
-            "scenes": len(scenes), "images": img, "captions": cap}
+            "scenes": len(scenes), "images": img, "captions": cap,
+            "thumbnail": thumb}
 
 
 # ---------- style save ----------
@@ -216,13 +254,45 @@ class PackError(Exception):
     pass
 
 
+def _normalise_pack(pack):
+    """Accept a Matchsticks pack as-is, and translate a legacy A10 schema-2.0
+    production pack (format='long'/'shorts', caption/seconds fields) so old
+    packs keep importing without a hand-written adapter."""
+    if pack.get("format") == PACK_FORMAT:
+        return pack
+    if pack.get("schema_version") == "2.0" and pack.get("scenes"):
+        packaging = pack.get("packaging") or {}
+        titles = packaging.get("titles") or []
+        first_title = titles[0].get("title") if titles and isinstance(titles[0], dict) else None
+        cameras = {"slow zoom in": "slow-zoom-in", "slow zoom out": "slow-zoom-out",
+                   "pan left": "pan", "pan right": "pan"}
+        scenes = []
+        for sc in pack["scenes"]:
+            scenes.append({
+                "text": sc.get("text") or sc.get("caption", ""),
+                "duration": sc.get("duration") or sc.get("seconds", 2.5),
+                "image_prompt": sc.get("image_prompt", ""),
+                "camera": sc.get("camera") or cameras.get(sc.get("camera_movement", ""), "slow-zoom-in"),
+                "mood": sc.get("mood", ""),
+            })
+        return {"format": PACK_FORMAT, "version": PACK_VERSION,
+                "source": pack.get("source_engine", "ashoka-10-legacy"),
+                "title": pack.get("title") or first_title or pack.get("topic", "Untitled"),
+                "tags": pack.get("tags", []),
+                "thumbnail_ideas": [t.get("prompt", "") for t in packaging.get("thumbnails", [])
+                                    if isinstance(t, dict)],
+                "thumbnail_spec": packaging.get("thumbnail_spec"),
+                "style": {"font": "anton", "caption_style": "minimal",
+                          "camera": "slow-zoom-in"},
+                "scenes": scenes}
+    raise PackError(f"this is not a Matchsticks pack (format={pack.get('format')!r}, "
+                    f"expected {PACK_FORMAT!r} or a legacy A10 schema 2.0 pack)")
+
+
 def import_pack(pack_path, project_dir):
     """A10 pack (JSON) -> project files. Clear error on version mismatch."""
     with open(pack_path, encoding="utf-8") as f:
-        pack = json.load(f)
-    if pack.get("format") != PACK_FORMAT:
-        raise PackError(f"this is not a Matchsticks pack (format={pack.get('format')!r}, "
-                        f"expected {PACK_FORMAT!r})")
+        pack = _normalise_pack(json.load(f))
     if pack.get("version") != PACK_VERSION:
         raise PackError(f"pack version is {pack.get('version')}, Matchsticks understands "
                         f"version {PACK_VERSION} — make a new pack from A10")
@@ -249,10 +319,12 @@ def import_pack(pack_path, project_dir):
         save_style(project_dir, **pack["style"])
     meta = {"title": pack.get("title", ""), "source": pack.get("source", "a10-pack"),
             "thumbnail_ideas": pack.get("thumbnail_ideas", []),
+            "thumbnail_spec": pack.get("thumbnail_spec"),
             "tags": pack.get("tags", [])}
     with open(os.path.join(project_dir, "pack_meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=2, ensure_ascii=False)
-    return {"scenes": len(scenes), "title": meta["title"]}
+    return {"scenes": len(scenes), "title": meta["title"],
+            "thumbnail": thumbnail_status(project_dir)}
 
 
 def write_report(project_dir, extra=None):
@@ -306,5 +378,11 @@ def upload_pack(project_dir, title=None):
         f.write(f"TITLE: {title}\n\nDESCRIPTION:\n{desc}\nTAGS: {', '.join(tags)}\n")
         if meta.get("thumbnail_ideas"):
             f.write("\nTHUMBNAIL IDEAS (A10):\n" + "\n".join("- " + str(x) for x in meta["thumbnail_ideas"]) + "\n")
+        thumb = thumbnail_status(project_dir)
+        if thumb["present"]:
+            f.write(f"\nTHUMBNAIL: {thumb['path']} (separately generated file)\n")
+        else:
+            f.write(f"\n{thumb['warning']}\n")
     return {"title": title, "srt": os.path.join(out, "captions.srt"),
-            "upload_txt": os.path.join(out, "upload.txt"), "chapters": len(chapters)}
+            "upload_txt": os.path.join(out, "upload.txt"), "chapters": len(chapters),
+            "thumbnail": thumb}

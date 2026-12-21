@@ -9,7 +9,7 @@ import json, os, subprocess, sys
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS_DIR = os.path.join(BASE_DIR, "scripts")
 sys.path.insert(0, SCRIPTS_DIR)
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 def print_menu():
@@ -34,7 +34,7 @@ def print_menu():
     sound <slug>           scene-mood BGM + SFX + ducking -> mix.wav
     captions <slug>        caption sync report
     qc <slug>              quality check (black frames, empty scenes)
-    render <slug> [--preset long|short] [--draft]
+    render <slug> [--preset long|short] [--draft] [--fast]
     short <slug>           vertical Short render
     upload <slug>          title/description/chapters/SRT pack
     report <slug>          report file back for A10
@@ -102,6 +102,7 @@ def main(argv=None):
         preset = "short" if action == "short" else _opt(rest, "--preset", "long")
         print(simple_render.render(project_dir, scenes, preset=preset,
                                    draft="--draft" in rest,
+                                   quality="fast" if "--fast" in rest else "high",
                                    style=project_tools.load_style(project_dir)))
     elif action == "upload":
         print(json.dumps(project_tools.upload_pack(project_dir, _opt(rest, "--title")), indent=2))

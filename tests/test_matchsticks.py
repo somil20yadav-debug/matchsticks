@@ -131,3 +131,74 @@ class TestPipeline(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestProductionFixesV12(unittest.TestCase):
+    """Boss Building production fixes: caption, silence, transition,
+    legacy pack import, thumbnail rule."""
+
+    def test_caption_anton_yellow_live_word_no_black_bar(self):
+        import simple_render
+        self.assertTrue(simple_render._font_path().endswith("Anton-Regular.ttf"))
+        font = simple_render._font(60)
+        overlay = simple_render.caption_overlay(
+            "Your boss laughs at your car", active=2, w=1920, h=1080, font=font)
+        arr = np.asarray(overlay)
+        yellow = (arr[:, :, 0] > 240) & (arr[:, :, 1] > 190) & (arr[:, :, 2] < 90) & (arr[:, :, 3] > 200)
+        self.assertTrue(yellow.any(), "live word must be yellow #FFD02A")
+        # No black bar: most of the strip stays fully transparent.
+        self.assertGreater((arr[:, :, 3] == 0).mean(), 0.8)
+
+    def test_silence_not_trimmed_by_default(self):
+        fs = 8000
+        voice = np.concatenate([np.ones(fs) * 0.3, np.zeros(fs * 3),
+                                np.ones(fs) * 0.3]).astype(np.float32)
+        cleaned, trimmed = audio_engine.clean_voice(voice, fs)
+        self.assertEqual(len(cleaned), len(voice))  # sync/ending preserved
+        self.assertEqual(trimmed, 0.0)
+
+    def test_gentle_camera_and_crossfade_constant(self):
+        import simple_render
+        self.assertEqual(simple_render.CROSSFADE_SECONDS, 0.45)
+        for camera in ("slow-zoom-in", "slow-zoom-out", "pan"):
+            zooms = [simple_render.camera_params(camera, p / 20)[0] for p in range(21)]
+            self.assertLessEqual(max(zooms) - min(zooms), 0.10 + 1e-9)
+            steps = [abs(b - a) for a, b in zip(zooms, zooms[1:])]
+            self.assertLess(max(steps), 0.01)  # no per-frame jump
+
+    def test_legacy_a10_pack_imports_without_adapter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proj, _ = make_project(tmp)
+            legacy = {"schema_version": "2.0", "format": "long", "topic": "Boss",
+                      "scenes": [{"caption": "Hello boss", "seconds": 3.0,
+                                  "camera_movement": "slow zoom in",
+                                  "image_prompt": "parking scene"}],
+                      "packaging": {"titles": [{"title": "Boss Title"}],
+                                    "thumbnails": [{"prompt": "thumb prompt"}]}}
+            p = os.path.join(tmp, "legacy.json")
+            json.dump(legacy, open(p, "w"))
+            out = project_tools.import_pack(p, proj)
+            self.assertEqual(out["scenes"], 1)
+            self.assertEqual(out["title"], "Boss Title")
+            scenes = project_tools.read_scenes(proj)
+            self.assertEqual(scenes[0]["text"], "Hello boss")
+            self.assertEqual(scenes[0]["end"], 3.0)
+
+    def test_thumbnail_missing_warns_and_present_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proj, _ = make_project(tmp)
+            json.dump({"title": "T", "thumbnail_ideas": ["hero shocked, 3 words"]},
+                      open(os.path.join(proj, "pack_meta.json"), "w"))
+            up = project_tools.upload_pack(proj, "T")
+            self.assertFalse(up["thumbnail"]["present"])
+            self.assertIn("THUMBNAIL MISSING", up["thumbnail"]["warning"])
+            self.assertIn("Do not cut it from a video frame", up["thumbnail"]["warning"])
+            self.assertIn("hero shocked", open(up["upload_txt"]).read())
+            qc = project_tools.quality_check(proj)
+            self.assertTrue(any("THUMBNAIL MISSING" in w for w in qc["warnings"]))
+            # A separately generated thumbnail file clears the warning.
+            with open(os.path.join(proj, "exports", "thumbnail.jpg"), "wb") as f:
+                f.write(b"fake-jpeg")
+            self.assertTrue(project_tools.thumbnail_status(proj)["present"])
+            up2 = project_tools.upload_pack(proj, "T")
+            self.assertTrue(up2["thumbnail"]["present"])

@@ -104,3 +104,29 @@ python -m unittest discover -s tests -v
 ## License
 
 MIT — [LICENSE](LICENSE).
+
+## Production fixes (v1.2.0)
+
+Learned from the first full 12-minute production render:
+
+- **Captions:** Anton font, white words with the live spoken word in yellow
+  (#FFD02A), phrase by phrase, **no black bar**.
+- **Audio sync:** narration silence is no longer trimmed by default, and the
+  renderer no longer uses ffmpeg `-shortest` — both were shifting sync and
+  cutting the ending.
+- **Transitions:** gentle camera moves (zoom range capped at 0.10) and a
+  0.45s crossfade on every sub-scene cut, so shots melt instead of jumping.
+- **Render speed:** scene images are resized once, the camera zoom is
+  quantised to 0.25% steps with the base frame cached between steps, and
+  caption overlays are cached. On the test machine (1920x1080, 24fps,
+  deliberately noisy test images) long scenes went from ~120ms/frame to
+  ~43ms/frame at default quality. `render <slug> --fast` trades a little
+  sharpness (bilinear resize, 0.5% zoom steps, superfast encoder) for
+  ~32ms/frame. Your machine and flatter illustration images will differ;
+  the first production render's ~44 minutes for 17,386 frames projects to
+  roughly 13 minutes at default quality on the same class of machine.
+- **Thumbnail:** never cut from a video frame. `qc` and `upload` warn
+  clearly when `exports/thumbnail.jpg` is missing and print the prompt to
+  generate it separately (1280x720).
+- **Pack import:** A10 packs import directly, including legacy A10
+  schema-2.0 packs (`format: "long"`), which are translated on import.
