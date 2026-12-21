@@ -1,4 +1,4 @@
-"""Ek-command make + batch queue + resume. Steps state file mein yaad rehte hain."""
+"""One-command make + batch queue + resume. Steps are remembered in a state file."""
 import json, os, subprocess, sys
 import numpy as np
 from scipy.io import wavfile
@@ -22,11 +22,11 @@ def _save_state(project_dir, state):
 
 
 def _mock_voice(project_dir, scenes):
-    """Demo placeholder voice (tone) — asli voice nahi, saaf label."""
+    """Demo placeholder voice (tone) — not a real voice, clearly labelled."""
     fs = 22050
     total = scenes[-1]["end"] if scenes else 5
     t = np.arange(int(fs * total)) / fs
-    # bolne jaisi lay: 130Hz hum, scene par rukna
+    # speech-like rhythm: 130Hz hum, pauses at scenes
     wave = 0.12 * np.sin(2 * np.pi * 130 * t) * (0.6 + 0.4 * np.sin(2 * np.pi * 2.2 * t))
     for sc in scenes:
         i0, i1 = int(sc["end"] * fs) - int(0.25 * fs), int(sc["end"] * fs)
@@ -44,17 +44,17 @@ def make(slug, topic=None, script_file=None, pack=None, mock=False, draft=False,
     plan = []
     for step in STEPS:
         skip = step in state["done"] and not force
-        plan.append((step, "skip (ho chuka)" if skip else "chalega"))
+        plan.append((step, "skip (already done)" if skip else "will run"))
     print(f"MAKE {slug} -> {project_dir}")
     for step, how in plan:
         print(f"  [{step}] {how}")
     if dry_run:
-        print("dry-run: kuch chalaya nahi")
+        print("dry-run: nothing was run")
         return {"project": project_dir, "dry_run": True, "plan": plan}
 
     def run(step, fn):
         if step in state["done"] and not force:
-            print(f"[{step}] skip — pehle ho chuka (resume)")
+            print(f"[{step}] skip — already done (resume)")
             return None
         print(f"[{step}] ...")
         result = fn()
@@ -74,12 +74,12 @@ def make(slug, topic=None, script_file=None, pack=None, mock=False, draft=False,
         elif topic:
             cmd += ["--topic", topic]
         else:
-            raise RuntimeError("topic, --script ya --pack mein se ek do")
+            raise RuntimeError("give one of: topic, --script or --pack")
         subprocess.run(cmd, check=True)
     run("story", do_story)
     scenes = project_tools.read_scenes(project_dir)
     if not scenes:
-        raise RuntimeError("story ke baad bhi scenes nahi mile")
+        raise RuntimeError("no scenes found even after the story step")
 
     def do_images():
         check = project_tools.image_order_check(project_dir, len(scenes))
@@ -88,7 +88,7 @@ def make(slug, topic=None, script_file=None, pack=None, mock=False, draft=False,
                 project_tools.mock_images(project_dir, scenes)
             else:
                 raise RuntimeError(f"image missing scene {check['missing']} — "
-                                   f"img/clean mein s01.jpg type daalo ya --mock chalao")
+                                   f"drop s01.jpg-style images into img/clean or run with --mock")
         return project_tools.image_order_check(project_dir, len(scenes))
     run("images", do_images)
 
@@ -98,7 +98,7 @@ def make(slug, topic=None, script_file=None, pack=None, mock=False, draft=False,
             return {"voice": "existing VO.wav"}
         if mock:
             _mock_voice(project_dir, scenes)
-            return {"voice": "mock placeholder (asli voice nahi)"}
+            return {"voice": "mock placeholder (not a real voice)"}
         cmd = [sys.executable, os.path.join(BASE_DIR, "scripts", "voice_director.py"),
                slug, "--synthesize", "--engine", engine]
         subprocess.run(cmd, check=True)
@@ -123,12 +123,12 @@ def make(slug, topic=None, script_file=None, pack=None, mock=False, draft=False,
 
 
 def batch(slugs, **kw):
-    """Queue: ek ke baad ek, ek fail ho to baaki chalein, resume state se."""
+    """Queue: one after another; if one fails the rest still run, resuming from state."""
     results = {}
     for slug in slugs:
         try:
             results[slug] = {"ok": True, "result": make(slug, **kw)}
         except Exception as e:
             results[slug] = {"ok": False, "error": str(e)}
-            print(f"[batch] {slug} FAIL: {e} — agla chalega")
+            print(f"[batch] {slug} FAIL: {e} — moving to the next")
     return results

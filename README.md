@@ -1,96 +1,97 @@
 # Matchsticks 🎬
 
 > **Created & developed by [Somil Yadav](https://github.com/somil20yadav-debug)**
-> Script se documentary video, apne computer par — bina paid API ke.
+> From script to documentary video, on your own computer — no paid API.
 
-Matchsticks ek local Python video engine hai: script ko scene beats mein
-kaatna, image lagana, voiceover, shabd-dar-shabd caption timing, scene ke
-mood ke hisaab se BGM/SFX, camera movement, aur final MP4 render — lambi
-1080p video bhi, vertical Short bhi, ek hi project se.
+Matchsticks is a local Python video engine: it cuts a script into scene
+beats, places images, adds voiceover, word-by-word caption timing,
+scene-mood BGM/SFX, camera movement, and renders the final MP4 — a long
+1080p video and a vertical Short, from the same project.
 
-Ye ECHOES UNSEALED channel ki videos banane mein asal mein use hota hai
-(~7 long masters aur 16+ Short parts bane hain; imaandaar catalog
-[CATALOG.md](CATALOG.md) mein hai).
+It is used in production for the ECHOES UNSEALED channel's videos
+(~7 long masters and 16+ Short parts made so far; the honest catalog is
+in [CATALOG.md](CATALOG.md)).
 
-**Sach wali baatein pehle:**
-- Motion sirf image + code se hai — camera movement default, do-image
-  (pehle/baad) badlaav jahan motion lage. Video clip scene nahi hai.
-- Default path local hai. Edge-TTS Microsoft ke server use karta hai;
-  pura offline chahiye to Kokoro (local) ya apni `VO.wav` do.
-- Image khud daal sakte ho (`img/clean/s01.jpg`, do-image ke liye
-  `s01b.jpg`), ya optional providers use karo.
+**Honest notes first:**
+- Motion comes only from image + code — camera movement by default, a
+  two-image (before/after) change where motion is needed. There are no
+  video-clip scenes.
+- The default path is local. Edge-TTS uses Microsoft's servers; for a
+  fully offline path use Kokoro (local) or provide your own `VO.wav`.
+- You can drop in your own images (`img/clean/s01.jpg`, `s01b.jpg` for
+  two-image motion), or use the optional providers.
 
-## Shuru karo
+## Getting started
 
 ```bash
 pip install -r requirements.txt
-python matchsticks.py doctor        # kya hai, kya missing, fix kya
-python matchsticks.py menu          # saare commands ek jagah
+python matchsticks.py doctor        # what is present, what is missing, the fix
+python matchsticks.py menu          # all commands in one place
 ```
 
-FFmpeg bhi chahiye (`winget install Gyan.FFmpeg` / `brew install ffmpeg` /
-`apt install ffmpeg`). Doctor bata dega.
+FFmpeg is also required (`winget install Gyan.FFmpeg` / `brew install ffmpeg` /
+`apt install ffmpeg`). Doctor will tell you.
 
-### Ek command mein video
+### One-command video
 
 ```bash
 python matchsticks.py make nalanda --topic "Nalanda University burning"
-python matchsticks.py make nalanda --pack a10-pack.json   # A10 ka pack
+python matchsticks.py make nalanda --pack a10-pack.json   # an A10 pack
 python matchsticks.py make examples/demo --pack examples/demo/pack.json --mock --draft
 ```
 
-`make` poori pipeline chalata hai — story → images → voice → captions →
-audio → render → upload pack → report. Beech mein fail ho to dobara chalane
-par ho chuke steps skip ho jate hain (resume). `--dry-run` sirf plan dikhata
-hai. `--mock` offline demo hai: placeholder image/voice, asli narration nahi.
+`make` runs the full pipeline — story → images → voice → captions →
+audio → render → upload pack → report. If it fails midway, running it
+again skips the steps already done (resume). `--dry-run` only shows the
+plan. `--mock` is an offline demo: placeholder image/voice, not real
+narration.
 
 ### Optional local models
 
-Local Whisper caption timing, Kokoro voice, ya GPU image generation chahiye
-to:
+For local Whisper caption timing, Kokoro voice, or GPU image generation:
 
 ```bash
 pip install -r requirements-local.txt
 ```
 
-Bina inke bhi chalta hai — apni `VO.wav` do, caption scene timing par
-chalega, aur `captions` command saaf bata dega ki pakka sync ke liye
-Whisper chahiye.
+It also runs without them — provide your own `VO.wav`, captions will
+follow scene timing, and the `captions` command will clearly say that
+Whisper is needed for exact sync.
 
 ## Commands
 
-| Command | Kaam |
+| Command | What it does |
 |---|---|
-| `doctor` | setup check, missing cheez + fix |
-| `make <slug>` | ek-command poori pipeline, resume ke saath |
-| `batch <slug>…` | queue mein ek ke baad ek |
-| `story / generate / voice / ingest` | alag-alag step |
-| `images <slug>` | image order check, missing pehle bata de |
+| `doctor` | setup check, what is missing + the fix |
+| `make <slug>` | one-command full pipeline, with resume |
+| `batch <slug>…` | queue, one after another |
+| `story / generate / voice / ingest` | individual steps |
+| `images <slug>` | image order check, reports missing images first |
 | `sound <slug>` | scene-mood BGM + SFX + voice ducking → `mix.wav` |
 | `captions <slug>` | caption sync report |
-| `qc <slug>` | quality check — kaala frame, khaali scene, timing |
+| `qc <slug>` | quality check — black frames, empty scenes, timing |
 | `render <slug> [--preset long\|short] [--draft]` | MP4 render |
 | `upload <slug>` | title/description/chapters/SRT pack |
-| `report <slug>` | A10 ke liye wapas report file |
-| `style <slug> --font … --caption … --camera …` | apna style lock |
+| `report <slug>` | report file back for A10 |
+| `style <slug> --font … --caption … --camera …` | lock your own style |
 
 ## Audio
 
-BGM scene ke mood se banta hai (horror/mystery/triumph/calm/tension),
-SFX scene ke shabdon se judta hai (baarish, talwaar, darwaza…), narration
-par music khud dab jata hai (ducking), pehle 2 second mein hook sound,
-aur final mix YouTube loudness (~-14 LUFS, RMS approx) par normalize hota
-hai. `audio_qc.json` mein report milti hai. Saara BGM/SFX code se banta
-hai — koi sample nahi, copyright claim wala kuch nahi.
+BGM is generated from each scene's mood (horror/mystery/triumph/calm/tension),
+SFX attach to the scene's words (rain, sword, door…), the music ducks
+under the narration, there is a hook sound in the first 2 seconds, and
+the final mix is normalized to YouTube loudness (~-14 LUFS, RMS approx).
+The report lands in `audio_qc.json`. All BGM/SFX is generated in code —
+no samples, nothing that can draw a copyright claim.
 
-## A10 ke saath
+## With A10
 
-ASHOKA-10 topic/script/thumbnail idea deta hai, Matchsticks video banata
-hai. Dono standalone bhi chalte hain. Judne ke liye ek versioned pack
-format hai (`matchsticks-pack` v1 — script, scene list, image prompts,
-style): `make <slug> --pack pack.json`. Version mismatch par saaf error
-aata hai, galat video chup-chaap nahi banta. Render ke baad
-`matchsticks_report.json` wapas milta hai jo A10 padh sakta hai.
+ASHOKA-10 provides the topic/script/thumbnail ideas, Matchsticks makes
+the video. Both also run standalone. They connect through a versioned
+pack format (`matchsticks-pack` v1 — script, scene list, image prompts,
+style): `make <slug> --pack pack.json`. A version mismatch gives a clear
+error; a wrong video is never made silently. After rendering,
+`matchsticks_report.json` comes back for A10 to read.
 Example: [examples/demo/pack.json](examples/demo/pack.json).
 
 ## Tests

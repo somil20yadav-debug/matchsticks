@@ -1,4 +1,4 @@
-"""Matchsticks tests — stdlib unittest, koi bhaari model/render nahi.
+"""Matchsticks tests — stdlib unittest, no heavy models/renders.
 Chalao: python -m unittest discover -s tests -v
 """
 import json, os, sys, tempfile, unittest
@@ -120,12 +120,12 @@ class TestPipeline(unittest.TestCase):
             proj, scenes = make_project(tmp)
             res = pipeline.make(slug, mock=True, draft=True, dry_run=True)
             self.assertTrue(res["dry_run"])
-            # poora mock make (draft render) — asli e2e saboot
+            # full mock make (draft render) — real end-to-end proof
             pipeline.make(slug, mock=True, draft=True)
             exports = os.listdir(os.path.join(proj, "exports"))
             self.assertTrue(any(e.endswith(".mp4") for e in exports), exports)
             self.assertTrue(os.path.exists(os.path.join(proj, "matchsticks_report.json")))
-            # resume: dobara chalao, steps skip hone chahiye, error nahi
+            # resume: run again, steps should skip, no error
             pipeline.make(slug, mock=True, draft=True)
 
 

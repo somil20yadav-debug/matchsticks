@@ -16,16 +16,16 @@ def doctor():
     rows = []
     ok_py = sys.version_info >= (3, 10)
     rows.append(("Python >= 3.10", ok_py, sys.version.split()[0],
-                 "python.org se Python 3.10+ install karo"))
+                 "install Python 3.10+ from python.org"))
     for tool in ("ffmpeg", "ffprobe"):
         rows.append((tool, shutil.which(tool) is not None, shutil.which(tool) or "-",
-                     "ffmpeg install karo (winget install Gyan.FFmpeg / brew install ffmpeg / apt install ffmpeg)"))
+                     "install ffmpeg (winget install Gyan.FFmpeg / brew install ffmpeg / apt install ffmpeg)"))
     for mod, pkg in BASE_PACKAGES:
         rows.append((f"package {pkg}", importlib.util.find_spec(mod) is not None, "",
                      "pip install -r requirements.txt"))
     for mod, pkg in LOCAL_PACKAGES:
         rows.append((f"optional local {pkg}", importlib.util.find_spec(mod) is not None, "",
-                     "pip install -r requirements-local.txt (sirf local Whisper/Kokoro/GPU chahiye to)"))
+                     "pip install -r requirements-local.txt (only for local Whisper/Kokoro/GPU)"))
     print("MATCHSTICKS DOCTOR")
     hard_fail = False
     for name, ok, detail, fix in rows:
@@ -35,13 +35,13 @@ def doctor():
             print(f"           fix: {fix}")
             if not optional:
                 hard_fail = True
-    print("RESULT:", "kuch zaroori cheez missing hai" if hard_fail else "sab zaroori cheez taiyaar hai")
+    print("RESULT:", "some required pieces are missing" if hard_fail else "everything required is ready")
     return 1 if hard_fail else 0
 
 
 # ---------- scenes / captions ----------
 def read_scenes(project_dir):
-    """SCENES.tsv ya LINES.tsv se scene rows; na mile to SCRIPT.md ki lines."""
+    """Scene rows from SCENES.tsv or LINES.tsv; if absent, lines from SCRIPT.md."""
     for name in ("SCENES.tsv", "LINES.tsv"):
         path = os.path.join(project_dir, name)
         if os.path.exists(path):
@@ -69,7 +69,7 @@ def read_scenes(project_dir):
 
 
 def caption_sync_check(project_dir):
-    """WORDS.tsv timing jaancho; report dict do. Whisper na ho to estimate flag."""
+    """Check WORDS.tsv timing; return a report dict. Without Whisper, flag the estimate."""
     words_path = os.path.join(project_dir, "WORDS.tsv")
     scenes = read_scenes(project_dir)
     report = {"words_file": os.path.exists(words_path), "scenes": len(scenes),
@@ -90,9 +90,9 @@ def caption_sync_check(project_dir):
             if s2 - e > 3:
                 report["problems"].append(f"gap {round(s2 - e, 1)}s at {round(e, 1)}s")
     else:
-        report["problems"].append("WORDS.tsv nahi hai — caption scene timing par chalega; "
-                                   "pakka sync ke liye ingest chalao (faster-whisper chahiye)")
-    report["ok"] = not [p for p in report["problems"] if "WORDS.tsv nahi" not in p]
+        report["problems"].append("no WORDS.tsv — captions will follow scene timing; "
+                                   "run ingest for exact sync (needs faster-whisper)")
+    report["ok"] = not [p for p in report["problems"] if "no WORDS.tsv" not in p]
     return report
 
 
@@ -114,7 +114,7 @@ IMG_EXT = (".jpg", ".jpeg", ".png", ".webp")
 
 
 def image_order_check(project_dir, scene_count):
-    """img/clean mein s01.. pattern; do-image motion ke liye s01b bhi chalega."""
+    """s01.. pattern in img/clean; s01b also works for two-image motion."""
     img_dir = os.path.join(project_dir, "img", "clean")
     files = sorted(os.listdir(img_dir)) if os.path.isdir(img_dir) else []
     images = [f for f in files if f.lower().endswith(IMG_EXT)]
@@ -122,7 +122,7 @@ def image_order_check(project_dir, scene_count):
     for f in images:
         m = re.match(r"s0*(\d+)(b?)\.", f, re.I)
         if not m:
-            problems.append(f"naam samajh nahi aaya: {f} (s01.jpg type rakho)")
+            problems.append(f"unrecognised name: {f} (use the s01.jpg pattern)")
             continue
         by_scene.setdefault(int(m.group(1)), {})[m.group(2).lower() or "a"] = f
     missing = [i for i in range(1, scene_count + 1) if i not in by_scene]
@@ -130,7 +130,7 @@ def image_order_check(project_dir, scene_count):
     if missing:
         problems.append(f"scene image missing: {missing}")
     if extra:
-        problems.append(f"extra scene image (scene hai hi nahi): {extra}")
+        problems.append(f"extra scene image (no such scene): {extra}")
     two_image = sorted(i for i, v in by_scene.items() if "b" in v)
     return {"images": len(images), "scenes_covered": len(by_scene),
             "missing": missing, "extra": extra, "two_image_scenes": two_image,
@@ -138,7 +138,7 @@ def image_order_check(project_dir, scene_count):
 
 
 def mock_images(project_dir, scenes, size=(960, 540)):
-    """Offline placeholder images (demo/test ke liye, saaf label ke saath)."""
+    """Offline placeholder images (for demo/tests, clearly labelled)."""
     from PIL import Image, ImageDraw
     img_dir = os.path.join(project_dir, "img", "clean")
     os.makedirs(img_dir, exist_ok=True)
@@ -162,15 +162,15 @@ def quality_check(project_dir):
     scenes = read_scenes(project_dir)
     problems, warnings = [], []
     if not scenes:
-        problems.append("koi scene nahi mila (SCENES.tsv/LINES.tsv/SCRIPT.md)")
+        problems.append("no scenes found (SCENES.tsv/LINES.tsv/SCRIPT.md)")
     for i, sc in enumerate(scenes, 1):
         if not sc["text"].strip():
-            problems.append(f"scene {i} khaali hai")
+            problems.append(f"scene {i} is empty")
         if sc["end"] - sc["start"] > 8:
-            warnings.append(f"scene {i} bahut lamba hai ({round(sc['end'] - sc['start'], 1)}s)")
+            warnings.append(f"scene {i} is very long ({round(sc['end'] - sc['start'], 1)}s)")
     img = image_order_check(project_dir, len(scenes))
     problems += img["problems"]
-    # kaala frame: image lagbhag poori kaali ho to pakdo
+    # black frame: catch an image that is almost entirely black
     try:
         from PIL import Image
         import numpy as np
@@ -179,14 +179,14 @@ def quality_check(project_dir):
             if f.lower().endswith(IMG_EXT):
                 arr = np.asarray(Image.open(os.path.join(img_dir, f)).convert("L"), dtype=float)
                 if arr.mean() < 6:
-                    problems.append(f"{f} lagbhag poori kaali hai (black frame risk)")
+                    problems.append(f"{f} is almost entirely black (black frame risk)")
     except Exception as e:
-        warnings.append(f"black-frame check nahi ho paya: {e}")
+        warnings.append(f"black-frame check could not run: {e}")
     cap = caption_sync_check(project_dir)
     warnings += cap["problems"]
     vo = os.path.join(project_dir, "VO.wav")
     if not os.path.exists(vo):
-        warnings.append("VO.wav nahi hai — voice step baaki hai")
+        warnings.append("no VO.wav — the voice step is still pending")
     return {"ok": not problems, "problems": problems, "warnings": warnings,
             "scenes": len(scenes), "images": img, "captions": cap}
 
@@ -217,18 +217,18 @@ class PackError(Exception):
 
 
 def import_pack(pack_path, project_dir):
-    """A10 pack (JSON) -> project files. Version mismatch par saaf error."""
+    """A10 pack (JSON) -> project files. Clear error on version mismatch."""
     with open(pack_path, encoding="utf-8") as f:
         pack = json.load(f)
     if pack.get("format") != PACK_FORMAT:
-        raise PackError(f"yeh Matchsticks pack nahi hai (format={pack.get('format')!r}, "
-                        f"chahiye {PACK_FORMAT!r})")
+        raise PackError(f"this is not a Matchsticks pack (format={pack.get('format')!r}, "
+                        f"expected {PACK_FORMAT!r})")
     if pack.get("version") != PACK_VERSION:
-        raise PackError(f"pack version {pack.get('version')} hai, Matchsticks version "
-                        f"{PACK_VERSION} samajhta hai — A10 se naya pack banao")
+        raise PackError(f"pack version is {pack.get('version')}, Matchsticks understands "
+                        f"version {PACK_VERSION} — make a new pack from A10")
     scenes = pack.get("scenes") or []
     if not scenes:
-        raise PackError("pack mein scenes khaali hain")
+        raise PackError("the pack has no scenes")
     os.makedirs(os.path.join(project_dir, "img", "clean"), exist_ok=True)
     os.makedirs(os.path.join(project_dir, "exports"), exist_ok=True)
     with open(os.path.join(project_dir, "SCRIPT.md"), "w", encoding="utf-8") as f:
@@ -256,7 +256,7 @@ def import_pack(pack_path, project_dir):
 
 
 def write_report(project_dir, extra=None):
-    """Render ke baad wapas report — A10 ye file padh sakta hai."""
+    """Report back after rendering — A10 can read this file."""
     scenes = read_scenes(project_dir)
     exports = os.path.join(project_dir, "exports")
     videos = sorted(os.listdir(exports)) if os.path.isdir(exports) else []

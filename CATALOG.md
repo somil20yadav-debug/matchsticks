@@ -1,6 +1,6 @@
 # Matchsticks Production Catalog
 
-> Imaandaar haal: 10 long titles mein se asli masters ~7 hain — samudragupta draft hai, terracotta pre-production hai, ulfberht test preview hai. Shorts 16+ parts bane hain. Zyadatar project files author ke local machine par hain; repo mein sirf Tunguska reference manifests hain.
+> Honest status: of the 10 long titles, ~7 are real masters — samudragupta is a draft, terracotta is pre-production, ulfberht is a test preview. 16+ Short parts have been made. Most project files live on the author's local machine; the repo only holds the Tunguska reference manifests.
 
 > Complete production registry of documentary assets, organized by media format and thematic categories.
 
@@ -71,11 +71,11 @@ Vertical 9:16 Portrait Fast-Paced Formats ($1080 \times 1920$ with word-synced k
 ## 🛠️ CLI Resolution & Usage
 All Matchsticks & BOMA Director commands automatically resolve bare slugs to either directory:
 ```powershell
-# Dono command long_videos/nalanda ko target karte hain:
+# Both commands target long_videos/nalanda:
 python matchsticks.py render nalanda
 python matchsticks.py render long_videos/nalanda
 
-# Dono command shorts/dark_forest ko target karte hain:
+# Both commands target shorts/dark_forest:
 python matchsticks.py qc dark_forest
 python matchsticks.py qc shorts/dark_forest
 ```

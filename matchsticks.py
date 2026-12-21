@@ -1,6 +1,6 @@
 """Matchsticks — local documentary & Shorts video engine (no paid API needed).
 
-Ek command:  python matchsticks.py make <slug> --topic "..."
+One command: python matchsticks.py make <slug> --topic "..."
              python matchsticks.py make <slug> --pack a10-pack.json
              python matchsticks.py doctor
 """
@@ -15,33 +15,33 @@ VERSION = "1.1.0"
 def print_menu():
     print(f"""
 ======================================================================
-        MATCHSTICKS v{VERSION} — LOCAL VIDEO ENGINE (bina paid API)
+        MATCHSTICKS v{VERSION} — LOCAL VIDEO ENGINE (no paid API)
 ======================================================================
-  SHURU KARO
-    doctor                 setup check: kya hai, kya missing, fix kya
-    make <slug> --topic "…"   ek command: story-image-voice-caption-
-                               audio-render-upload pack (resume ke saath)
-    make <slug> --pack pack.json   A10 ka pack seedha uthao
+  START HERE
+    doctor                 setup check: what is present, what is missing, the fix
+    make <slug> --topic "…"   one command: story-image-voice-caption-
+                               audio-render-upload pack (with resume)
+    make <slug> --pack pack.json   load an A10 pack directly
     make <slug> --mock --draft     offline demo (placeholder image/voice)
-    batch <slug1> <slug2>  queue mein ek ke baad ek
+    batch <slug1> <slug2>  queue, one after another
 
-  ALAG-ALAG STEP (chaho to)
+  INDIVIDUAL STEPS (if you want them)
     story <slug> --topic "…"   scene beats + image prompts
     generate <slug> [--provider web|gemini|local|mock]
     voice <slug> [--engine edge|kokoro|eleven]
-    ingest <slug>          apni VO.wav ka word timing (Whisper)
-    images <slug>          image order check (s01.jpg, do-image s01b.jpg)
+    ingest <slug>          word timing for your own VO.wav (Whisper)
+    images <slug>          image order check (s01.jpg, two-image s01b.jpg)
     sound <slug>           scene-mood BGM + SFX + ducking -> mix.wav
     captions <slug>        caption sync report
-    qc <slug>              quality check (kaala frame, khaali scene)
+    qc <slug>              quality check (black frames, empty scenes)
     render <slug> [--preset long|short] [--draft]
     short <slug>           vertical Short render
     upload <slug>          title/description/chapters/SRT pack
-    report <slug>          A10 ke liye wapas report file
+    report <slug>          report file back for A10
     style <slug> --font anton --caption minimal --camera slow-zoom-in
 
-  Motion sirf image + code se hai: camera movement default,
-  do-image (pehle/baad) badlaav jahan motion lage. Video clip scene nahi.
+  Motion comes only from image + code: camera movement by default,
+  a two-image (before/after) change where motion is needed. No video-clip scenes.
 ======================================================================
 """)
 

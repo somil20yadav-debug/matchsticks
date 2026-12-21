@@ -1,11 +1,12 @@
 # Demo project (offline, mock)
 
-Placeholder image + placeholder voice se poori pipeline chalti hai:
+The full pipeline runs with a placeholder image + placeholder voice:
 
 ```bash
 python matchsticks.py make examples/demo --pack examples/demo/pack.json --mock --draft
 ```
 
-Output `examples/demo/exports/` mein: draft MP4, captions.srt, upload.txt.
-Mock voice asli narration nahi hai — asli ke liye apni VO.wav daalo ya
-`voice` command chalao. Pack format A10 ke saath shared hai (version 1).
+Output lands in `examples/demo/exports/`: draft MP4, captions.srt, upload.txt.
+The mock voice is not real narration — for the real thing, drop in your
+own VO.wav or run the `voice` command. The pack format is shared with
+A10 (version 1).

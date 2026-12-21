@@ -1,4 +1,4 @@
-# Base — har haal mein chahiye (asal imports se)
+# Base — always required (from the actual imports)
 Pillow>=10.0.0
 numpy>=1.24.0
 scipy>=1.11.0

@@ -1,6 +1,6 @@
-# Optional local models — sirf tab jab local Whisper/Kokoro/GPU image chahiye
-# Bina inke bhi chalta hai: apni VO.wav do, caption scene timing par chalega,
-# image khud daalo ya --mock demo chalao. Doctor bata dega kya missing hai.
+# Optional local models — only if you want local Whisper/Kokoro/GPU images
+# It also runs without them: provide your own VO.wav, captions follow scene
+# timing, drop in your own images or run the --mock demo. Doctor reports what is missing.
 faster-whisper>=1.0.0
 kokoro>=0.9.0
 torch

@@ -49,7 +49,7 @@ def sfx_for_text(text):
     for kw, name in SFX_MAP.items():
         if re.search(r"\b" + re.escape(kw), t) and name not in found:
             found.append(name)
-    return found[:2]  # hadd: max 2 SFX per scene, shor nahi
+    return found[:2]  # cap: max 2 SFX per scene, no noise
 
 
 def emotion_of(text):
@@ -125,7 +125,7 @@ def synth_sfx(name, fs, rng):
 
 
 def clean_voice(x, fs):
-    """Level barabar karo, lambi khaamoshi kaato. Returns (audio, trimmed_sec)."""
+    """Even out the level, trim long silences. Returns (audio, trimmed_sec)."""
     x = x.astype(np.float32)
     x = x - np.mean(x)
     # trim silence > 0.9s down to 0.35s
@@ -147,7 +147,7 @@ def clean_voice(x, fs):
 
 
 def duck_gain(voice, fs, floor=0.32):
-    """Gain envelope: narration par BGM neeche, pause mein upar."""
+    """Gain envelope: BGM down under narration, up in the pauses."""
     frame = int(fs * 0.05)
     gains = []
     for i in range(0, len(voice), frame):
@@ -216,21 +216,21 @@ def build_mix(voice_path, scenes, out_path, seed=7):
             s = synth_sfx(name, fs, rng) * 0.5
             j1 = min(len(sfx_track), i0 + len(s))
             sfx_track[i0:j1] += s[:j1 - i0]; placed.append(name)
-        if idx > 0 and mood != prev_mood:  # transition sirf bade badlaav par
+        if idx > 0 and mood != prev_mood:  # transition only on a big change
             s = synth_sfx("whoosh", fs, rng) * 0.35
             j0 = max(0, i0 - len(s) // 2); j1 = min(len(sfx_track), j0 + len(s))
             sfx_track[j0:j1] += s[:j1 - j0]; placed.append("transition-whoosh")
         prev_mood = mood
         scene_reports.append({"scene": idx + 1, "mood": mood, "emotion": emo, "sfx": placed,
                               "start": round(start, 2), "end": round(end, 2)})
-    # hook sound pehle 2 second mein
+    # hook sound in the first 2 seconds
     hook = synth_sfx("boom", fs, rng) * 0.8
     sfx_track[:min(len(hook), len(sfx_track))] += hook[:len(sfx_track)]
     gain = duck_gain(voice, fs)
     mix = voice + bgm * gain + sfx_track
     mix, lufs = normalize_loudness(mix, -14.0)
     wavfile.write(out_path, fs, (mix * 32767).astype(np.int16))
-    # QC: dabi awaaz / tez SFX / khaali sannata
+    # QC: buried voice / loud SFX / empty silence
     warnings = []
     frame = int(fs * 0.5)
     silent = sum(1 for i in range(0, len(mix), frame)

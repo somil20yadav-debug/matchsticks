@@ -1,8 +1,8 @@
 """Lightweight renderer: image + code motion only (no video clips, ever).
 
 Camera movement default (slow zoom/pan), two-image scenes crossfade
-pehle/baad haalat mein, captions burned with PIL, ffmpeg encodes.
-Presets: long 1920x1080, short 1080x1920; draft = chhota + tez.
+in before/after states, captions burned with PIL, ffmpeg encodes.
+Presets: long 1920x1080, short 1080x1920; draft = smaller + faster.
 """
 import os, re, subprocess
 import numpy as np
@@ -71,7 +71,7 @@ def render(project_dir, scenes, preset="long", draft=False, style=None, audio=No
             else:  # slow-zoom-in default
                 zoom, cx = 1.0 + 0.18 * p, 0.5
             frame = _cover(img_a, w, h, zoom, cx)
-            if img_b is not None and p > 0.45:  # do-image badlaav ~2s mein
+            if img_b is not None and p > 0.45:  # two-image change over ~2s
                 blend = min(1.0, (p - 0.45) / 0.4)
                 frame = Image.blend(frame, _cover(img_b, w, h, zoom, cx), blend)
             d = ImageDraw.Draw(frame, "RGBA")
