@@ -203,12 +203,12 @@ def split_and_inpaint_layers(pil_img, depth_map):
 def get_or_create_parallax_layers(img_path, cache_dir=None, force=False):
     """Content-addressed cached retrieval of 3-layer parallax assets.
     Returns (layers_dict, is_cache_hit, quality_info).
-    Guarantees watermark removal and full 1920x1080 canvas fit.
+    Full 1920x1080 canvas fit.
     """
     if not os.path.exists(img_path):
         raise FileNotFoundError(f"Image not found: {img_path}")
 
-    # Prioritize watermark-free cleaned image if available
+    # Prefer the cleaned copy in img/clean when present
     clean_path = os.path.join(os.path.dirname(img_path), "clean", os.path.splitext(os.path.basename(img_path))[0] + ".png")
     img_to_read = clean_path if os.path.exists(clean_path) else img_path
 
@@ -240,13 +240,11 @@ def get_or_create_parallax_layers(img_path, cache_dir=None, force=False):
         except Exception:
             pass
 
-    # Compute fresh layers: ensure watermark-free and fitted to full 1920x1080 frame
+    # Compute fresh layers fitted to full 1920x1080 frame
     sys.path.insert(0, SCRIPTS_DIR)
-    from render import W, H, fit, unmark
+    from render import W, H, fit
 
     raw_img = Image.open(img_to_read).convert("RGB")
-    if not os.path.exists(clean_path):
-        raw_img = unmark(raw_img)
     pil_img = fit(raw_img)
     depth_map = estimate_depth_map(pil_img)
     is_valid, var, dyn_range, reason = assess_depth_quality(depth_map)

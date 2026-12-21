@@ -25,7 +25,7 @@ an overlay to the scene above it, popping in on that spoken word:
 With overlay rows the film is rendered frame by frame (30 fps); without them, as plain stills.
 
 The look (text card colours) comes from the first line of STYLE.txt ("look: bright"),
-or --look. Pictures: img/clean/<name>.png (LaMa, from delama.py) is used when present.
+or --look. Pictures: img/clean/<name>.png is used when present.
 Fonts: Patrick Hand for Latin text, Kalam for Devanagari and other scripts;
 complex scripts go through libass (ffmpeg) because Pillow alone breaks Hindi conjuncts.
 Override with STICK_FONT / STICK_FONT_COMPLEX (a .ttf path).
@@ -70,24 +70,6 @@ def card():
     return _cards[(CARD_IN, CARD_OUT)].copy()
 
 
-def unmark(im):
-    """Fill Flow's Gemini sparkle (fixed ~58 px box inset from bottom-right of 1376x768) by harmonic fill."""
-    a = np.asarray(im.convert("RGB"), np.float32).copy()
-    h, w = a.shape[:2]
-    if w < 400 or h < 300:
-        return im.convert("RGB")
-    x0, y0 = w - 126, h - 126
-    x1, y1, pad = x0 + 62, y0 + 62, 6
-    reg = a[y0 - pad:y1 + pad, x0 - pad:x1 + pad]
-    m = np.zeros(reg.shape[:2], bool)
-    m[pad:-pad, pad:-pad] = True
-    reg[m] = reg[~m].mean(axis=0)
-    for _ in range(400):                           # Laplace relaxation: sky, walls and paper blend invisibly
-        avg = (np.roll(reg, 1, 0) + np.roll(reg, -1, 0) + np.roll(reg, 1, 1) + np.roll(reg, -1, 1)) / 4
-        reg[m] = avg[m]
-    a[y0 - pad:y1 + pad, x0 - pad:x1 + pad] = reg
-    return Image.fromarray(a.clip(0, 255).astype(np.uint8))
-
 
 def fit(im):
     """Cover 1920x1080, keep the centre."""
@@ -101,13 +83,12 @@ FLIP = set()
 
 
 def picture(path):
-    """A scene picture, sparkle-free: img/clean/<name>.png from delama.py (LaMa) if it exists,
-    else the Flow file with the smooth fill."""
+    """A scene picture: img/clean/<name>.png if it exists, else the source file."""
     clean = os.path.join(os.path.dirname(path), "clean", os.path.splitext(os.path.basename(path))[0] + ".png")
     if os.path.exists(clean) and os.path.getmtime(clean) >= os.path.getmtime(path):
         im = fit(Image.open(clean).convert("RGB"))
     else:
-        im = fit(unmark(Image.open(path)))
+        im = fit(Image.open(path).convert("RGB"))
     if os.path.splitext(os.path.basename(path))[0] in FLIP:      # mirrored after the mark is gone
         im = im.transpose(Image.FLIP_LEFT_RIGHT)
     return im

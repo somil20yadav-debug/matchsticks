@@ -13,15 +13,15 @@ from scipy import ndimage
 
 WHITE_LO, WHITE_HI = 228, 248      # alpha ramps from 1 to 0 across this band
 MIN_PIECE = 0.02                   # drop components under 2% of the biggest:
-                                   # the watermark and stray specks, never a real
+                                   # stray specks, never a real
                                    # second piece (three grains, a boulder cluster)
 
 
 def drop_specks(alpha):
-    """Remove everything much smaller than the main subject: the Gemini sparkle
+    """Remove everything much smaller than the main subject: stray specks
     in the corner, and any rim crumbs the threshold left behind. Both extraction
     paths need this, so it lives in one place."""
-    # Threshold low, not at 0.5: the Gemini sparkle is translucent, so it lands
+    # Threshold low, not at 0.5: stray specks is translucent, so it lands
     # around alpha 0.3 and a 0.5 cut walks straight past it, leaving a faint
     # ghost in the corner. A real object's soft edge is connected to its body,
     # so a low threshold costs nothing.
@@ -111,14 +111,14 @@ def cutout(src, pad=12):
 
 def demo():
     """A white frame, a black disc, and a white hole inside the disc, plus a
-    grey speck in the corner standing in for the watermark."""
+    grey speck in the corner standing in for a stray speck."""
     from PIL import ImageDraw
     im = Image.new("RGB", (400, 400), (255, 255, 255))
     d = ImageDraw.Draw(im)
     d.ellipse((100, 100, 300, 300), fill=(40, 60, 120))
     d.ellipse((170, 170, 230, 230), fill=(244, 240, 228))   # enclosed CREAM: keep
     d.rectangle((120, 250, 150, 280), fill=(255, 255, 255))  # enclosed EXACT bg: drop
-    d.rectangle((370, 370, 392, 392), fill=(200, 200, 200))  # "watermark"
+    d.rectangle((370, 370, 392, 392), fill=(200, 200, 200))  # stray speck
     p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_demo.png")
     im.save(p)
     c = cutout(p, pad=0)
@@ -131,7 +131,7 @@ def demo():
     # the disc is inscribed in the crop, so a corner of the crop is outside it
     assert a[3, 3] < 30, ("outside the disc must be transparent", a[3, 3])
     os.remove(p)
-    print("cutout demo OK - disc kept, enclosed white kept, watermark speck dropped")
+    print("cutout demo OK - disc kept, enclosed white kept, stray speck dropped")
 
 
 if __name__ == "__main__":

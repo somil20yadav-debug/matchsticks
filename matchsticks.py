@@ -1,187 +1,140 @@
-"""Matchsticks — AI Documentary & Viral Video Production Engine.
-Turns ideas and scripts into documentary-grade horizontal videos and 9:16 vertical shorts.
+"""Matchsticks — local documentary & Shorts video engine (no paid API needed).
 
-Usage:
-    python matchsticks.py story <slug> --topic "Topic description"
-    python matchsticks.py voice <slug> [--engine edge|kokoro|eleven]
-    python matchsticks.py ingest <slug> [--file VO.wav]
-    python matchsticks.py sound <slug>
-    python matchsticks.py qc <slug>
-    python matchsticks.py render <slug> [--font anton] [--style minimal]
-    python matchsticks.py short <slug> [--mode black|crop] [--style minimal]
-    python matchsticks.py clip <youtube_url> [--duration 30] [--style minimal]
-    python matchsticks.py menu
+Ek command:  python matchsticks.py make <slug> --topic "..."
+             python matchsticks.py make <slug> --pack a10-pack.json
+             python matchsticks.py doctor
 """
-
-import csv, glob, json, os, subprocess, sys
-from PIL import Image
+import json, os, subprocess, sys
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS_DIR = os.path.join(BASE_DIR, "scripts")
-sys.path.append(SCRIPTS_DIR)
-from project_resolver import resolve_project_dir, get_relative_slug
+sys.path.insert(0, SCRIPTS_DIR)
+VERSION = "1.1.0"
 
 
 def print_menu():
-    print("""
+    print(f"""
 ======================================================================
-               MATCHSTICKS — AI VIDEO PRODUCTION ENGINE
+        MATCHSTICKS v{VERSION} — LOCAL VIDEO ENGINE (bina paid API)
 ======================================================================
-  [1] STORY   : python matchsticks.py story <slug> --topic "..."
-                (Chops script into 2.5s viral beats, builds SHOTS.tsv & STYLE.txt)
+  SHURU KARO
+    doctor                 setup check: kya hai, kya missing, fix kya
+    make <slug> --topic "…"   ek command: story-image-voice-caption-
+                               audio-render-upload pack (resume ke saath)
+    make <slug> --pack pack.json   A10 ka pack seedha uthao
+    make <slug> --mock --draft     offline demo (placeholder image/voice)
+    batch <slug1> <slug2>  queue mein ek ke baad ek
 
-  [2] GENERATE: python matchsticks.py generate <slug> [--provider web|gemini|local|mock]
-                (Zero-key free web, Gemini Imagen, local GPU, or offline mock images)
+  ALAG-ALAG STEP (chaho to)
+    story <slug> --topic "…"   scene beats + image prompts
+    generate <slug> [--provider web|gemini|local|mock]
+    voice <slug> [--engine edge|kokoro|eleven]
+    ingest <slug>          apni VO.wav ka word timing (Whisper)
+    images <slug>          image order check (s01.jpg, do-image s01b.jpg)
+    sound <slug>           scene-mood BGM + SFX + ducking -> mix.wav
+    captions <slug>        caption sync report
+    qc <slug>              quality check (kaala frame, khaali scene)
+    render <slug> [--preset long|short] [--draft]
+    short <slug>           vertical Short render
+    upload <slug>          title/description/chapters/SRT pack
+    report <slug>          A10 ke liye wapas report file
+    style <slug> --font anton --caption minimal --camera slow-zoom-in
 
-  [3] VOICE   : python matchsticks.py voice <slug> [--engine edge|kokoro|eleven]
-                (100% Free Kokoro / Edge-TTS or ElevenLabs voice synthesis)
-
-  [4] INGEST  : python matchsticks.py ingest <slug> [--file VO.wav]
-                (Whisper word-level audio alignment -> WORDS.tsv)
-
-  [5] SOUND   : python matchsticks.py sound <slug>
-                (Procedural DSP SFX, hits, whooshes & speech ducking -> mix.wav)
-
-  [6] QC      : python matchsticks.py qc <slug>
-                (Opens instant zero-render browser scrubbing studio)
-
-  [7] RENDER  : python matchsticks.py render <slug> [--font anton] [--style minimal]
-                (Full 1080p longform master render with 3D parallax & captions)
-
-  [8] SHORT   : python matchsticks.py short <slug> [--title "..."] [--badge "..."] [--mode black|crop]
-                (Prestige Editorial 3:4 Shorts with Top Hook Header & Bottom Subtitles)
-
-  [9] CLEAN   : python matchsticks.py clean <slug>
-                (Surgical Gemini watermark inpainting - zero blurred boxes)
-
-  [10] CLIP   : python matchsticks.py clip <yt_url> [--duration 30] [--style minimal]
-                (AI YouTube Auto-Clipper with Whisper subtitles - Opus Clip)
-
-  5 Available Fonts : 'anton', 'bahnschrift', 'impact', 'segoe', 'consolas'
-  4 Caption Styles  : 'minimal' (no shadow), 'pill', 'glow', 'classic'
+  Motion sirf image + code se hai: camera movement default,
+  do-image (pehle/baad) badlaav jahan motion lage. Video clip scene nahi.
 ======================================================================
 """)
 
 
-def init_project(slug):
+def _opt(args, name, default=None):
+    if name in args and args.index(name) + 1 < len(args):
+        return args[args.index(name) + 1]
+    return default
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv or argv[0] in ("menu", "help", "-h", "--help"):
+        print_menu(); return 0
+    if argv[0] in ("--version", "version"):
+        print(VERSION); return 0
+    action, args = argv[0].lower(), argv[1:]
+
+    import pipeline, project_tools, audio_engine, simple_render
+    from project_resolver import resolve_project_dir
+
+    if action == "doctor":
+        return project_tools.doctor()
+    if action == "batch":
+        slugs = [a for a in args if not a.startswith("--")]
+        if not slugs:
+            print("Usage: batch <slug1> <slug2> [--mock] [--draft]"); return 1
+        res = pipeline.batch(slugs, mock="--mock" in args, draft="--draft" in args)
+        return 0 if all(v["ok"] for v in res.values()) else 1
+    if not args:
+        print_menu(); return 1
+    slug, rest = args[0], args[1:]
     project_dir = resolve_project_dir(slug)
-    for d in ["img", "img/clean", "characters", "elements/cut", "frames", "exports"]:
-        os.makedirs(os.path.join(project_dir, d), exist_ok=True)
-    return project_dir
 
-
-def main():
-    if len(sys.argv) < 2 or sys.argv[1].lower() in ("menu", "help", "-h", "--help"):
-        print_menu()
-        sys.exit(0)
-
-    action = sys.argv[1].lower()
-
-    if action == "clip":
-        if len(sys.argv) < 3:
-            print("Usage: python matchsticks.py clip <youtube_url_or_file> [--duration 30.0] [--font anton] [--style minimal]")
-            sys.exit(1)
-        clipper_script = os.path.join(SCRIPTS_DIR, "yt_clipper.py")
-        cmd = [sys.executable, clipper_script] + sys.argv[2:]
-        subprocess.run(cmd)
-        return
-
-    if len(sys.argv) < 3:
-        print_menu()
-        sys.exit(1)
-
-    raw_slug = sys.argv[2].lower()
-    project_dir = resolve_project_dir(raw_slug)
-    slug = get_relative_slug(project_dir)
-    base_name = os.path.basename(project_dir)
-
-    if action == "init":
-        init_project(slug)
-        print(f"[OK] Project '{slug}' initialized at {project_dir}")
-
-    elif action == "story":
-        init_project(slug)
-        story_script = os.path.join(SCRIPTS_DIR, "story_engine.py")
-        cmd = [sys.executable, story_script, slug] + sys.argv[3:]
-        subprocess.run(cmd)
-
-    elif action in ("generate", "images", "art"):
-        img_script = os.path.join(SCRIPTS_DIR, "image_engine.py")
-        cmd = [sys.executable, img_script, slug] + sys.argv[3:]
-        subprocess.run(cmd)
-
-    elif action in ("voice", "synthesize"):
-        voice_script = os.path.join(SCRIPTS_DIR, "voice_director.py")
-        cmd = [sys.executable, voice_script, slug, "--synthesize"] + sys.argv[3:]
-        subprocess.run(cmd)
-
-    elif action == "ingest":
-        voice_script = os.path.join(SCRIPTS_DIR, "voice_director.py")
-        cmd = [sys.executable, voice_script, slug, "--ingest"] + sys.argv[3:]
-        subprocess.run(cmd)
-
-    elif action == "sound":
-        sound_script = os.path.join(SCRIPTS_DIR, "sound_director.py")
-        subprocess.run([sys.executable, sound_script, slug])
-
+    if action == "make":
+        pipeline.make(slug, topic=_opt(rest, "--topic"), script_file=_opt(rest, "--script"),
+                      pack=_opt(rest, "--pack"), mock="--mock" in rest,
+                      draft="--draft" in rest, preset=_opt(rest, "--preset", "long"),
+                      engine=_opt(rest, "--engine", "edge"),
+                      dry_run="--dry-run" in rest, force="--force" in rest)
+    elif action == "pack":
+        print(json.dumps(project_tools.import_pack(rest[0], project_dir), indent=2))
+    elif action == "images":
+        scenes = project_tools.read_scenes(project_dir)
+        print(json.dumps(project_tools.image_order_check(project_dir, len(scenes)), indent=2))
+    elif action == "captions":
+        print(json.dumps(project_tools.caption_sync_check(project_dir), indent=2))
     elif action == "qc":
-        qc_script = os.path.join(SCRIPTS_DIR, "qc_player_builder.py")
-        subprocess.run([sys.executable, qc_script, slug])
-
-    elif action == "render":
-        mix_path = os.path.join(project_dir, "mix.wav")
-        if not os.path.exists(mix_path):
-            print("mix.wav not found. Generating sound effects and ducking mix first...")
-            sound_script = os.path.join(SCRIPTS_DIR, "sound_director.py")
-            subprocess.run([sys.executable, sound_script, slug])
-
-        exports_dir = os.path.join(project_dir, "exports")
-        os.makedirs(exports_dir, exist_ok=True)
-        edl_path = os.path.join(project_dir, "edl.json")
-        out_mp4 = os.path.join(exports_dir, f"{base_name}_master_1080p.mp4")
-
-        font = "anton"
-        style = "minimal"
-        draft = "--draft" in sys.argv
-        if "--font" in sys.argv:
-            font = sys.argv[sys.argv.index("--font") + 1]
-        if "--style" in sys.argv:
-            style = sys.argv[sys.argv.index("--style") + 1]
-
-        comp_script = os.path.join(SCRIPTS_DIR, "compositor.py")
-        cmd = [
-            sys.executable, comp_script,
-            "--edl", edl_path,
-            "--audio", mix_path,
-            "--out", out_mp4,
-            "--font", font,
-            "--style", style
-        ]
-        if draft:
-            cmd.append("--draft")
-
-        print(f"\n=== Rendering 1080p Master for '{slug}' ===")
-        print(f"Font: {font} | Caption Style: {style}\n")
-        subprocess.run(cmd, cwd=project_dir)
-        try:
-            subprocess.run(["cmd", "/c", "start", "", out_mp4])
-        except Exception:
-            pass
-
-    elif action == "short":
-        short_script = os.path.join(SCRIPTS_DIR, "shorts_builder.py")
-        cmd = [sys.executable, short_script, slug] + sys.argv[3:]
-        subprocess.run(cmd)
-
-    elif action in ("clean", "delogo"):
-        clean_script = os.path.join(SCRIPTS_DIR, "clean_watermarks.py")
-        cmd = [sys.executable, clean_script, slug] + sys.argv[3:]
-        subprocess.run(cmd)
-
+        print(json.dumps(project_tools.quality_check(project_dir), indent=2))
+    elif action == "sound":
+        scenes = project_tools.read_scenes(project_dir)
+        report = audio_engine.build_mix(os.path.join(project_dir, "VO.wav"), scenes,
+                                        os.path.join(project_dir, "mix.wav"))
+        audio_engine.write_qc(project_dir, report)
+        print(json.dumps(report, indent=2))
+    elif action in ("render", "short"):
+        scenes = project_tools.read_scenes(project_dir)
+        preset = "short" if action == "short" else _opt(rest, "--preset", "long")
+        print(simple_render.render(project_dir, scenes, preset=preset,
+                                   draft="--draft" in rest,
+                                   style=project_tools.load_style(project_dir)))
+    elif action == "upload":
+        print(json.dumps(project_tools.upload_pack(project_dir, _opt(rest, "--title")), indent=2))
+    elif action == "report":
+        path, report = project_tools.write_report(project_dir)
+        print(path); print(json.dumps(report, indent=2))
+    elif action == "style":
+        print(json.dumps(project_tools.save_style(
+            project_dir, font=_opt(rest, "--font"), caption_style=_opt(rest, "--caption"),
+            camera=_opt(rest, "--camera"), accent=_opt(rest, "--accent"),
+            preset=_opt(rest, "--preset")), indent=2))
+    elif action in ("story", "generate", "voice", "ingest"):
+        script = {"story": "story_engine.py", "generate": "image_engine.py",
+                  "voice": "voice_director.py", "ingest": "voice_director.py"}[action]
+        cmd = [sys.executable, os.path.join(SCRIPTS_DIR, script), slug]
+        if action == "voice":
+            cmd.append("--synthesize")
+        if action == "ingest":
+            cmd.append("--ingest")
+        return subprocess.run(cmd + rest).returncode
+    elif action == "init":
+        for d in ("img/clean", "exports"):
+            os.makedirs(os.path.join(project_dir, d), exist_ok=True)
+        print(f"[OK] {project_dir}")
     else:
         print(f"Unknown action: {action}")
-        print_menu()
+        print_menu(); return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        sys.exit(main())
+    except Exception as e:
+        print(f"[ERROR] {e}")
+        sys.exit(1)

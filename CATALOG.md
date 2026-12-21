@@ -1,4 +1,6 @@
-# StickmanHybrid Production Catalog & Episode Directory
+# Matchsticks Production Catalog
+
+> Imaandaar haal: 10 long titles mein se asli masters ~7 hain — samudragupta draft hai, terracotta pre-production hai, ulfberht test preview hai. Shorts 16+ parts bane hain. Zyadatar project files author ke local machine par hain; repo mein sirf Tunguska reference manifests hain.
 
 > Complete production registry of documentary assets, organized by media format and thematic categories.
 
@@ -69,11 +71,11 @@ Vertical 9:16 Portrait Fast-Paced Formats ($1080 \times 1920$ with word-synced k
 ## 🛠️ CLI Resolution & Usage
 All Matchsticks & BOMA Director commands automatically resolve bare slugs to either directory:
 ```powershell
-# Both commands target C:\Users\User\StickmanHybrid\long_videos\nalanda:
+# Dono command long_videos/nalanda ko target karte hain:
 python matchsticks.py render nalanda
 python matchsticks.py render long_videos/nalanda
 
-# Both commands target C:\Users\User\StickmanHybrid\shorts\dark_forest:
+# Dono command shorts/dark_forest ko target karte hain:
 python matchsticks.py qc dark_forest
 python matchsticks.py qc shorts/dark_forest
 ```

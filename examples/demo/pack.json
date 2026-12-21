@@ -1,0 +1,15 @@
+{
+  "format": "matchsticks-pack",
+  "version": 1,
+  "source": "example",
+  "title": "The Night The Sky Exploded",
+  "tags": ["tunguska", "mystery", "history"],
+  "thumbnail_ideas": ["Sky on fire over forest, big text: 1908?"],
+  "style": {"font": "anton", "caption_style": "minimal", "camera": "slow-zoom-in"},
+  "scenes": [
+    {"text": "[ominous] In 1908, the sky over Siberia exploded without warning.", "duration": 3.0, "image_prompt": "fireball over Siberian forest, cinematic", "camera": "slow-zoom-in", "mood": "tension"},
+    {"text": "The blast flattened eighty million trees in seconds.", "duration": 3.0, "image_prompt": "flattened forest from above", "camera": "pan"},
+    {"text": "Witnesses heard thunder, then a strange calm morning followed.", "duration": 3.0, "image_prompt": "quiet river at dawn, fallen trees", "camera": "slow-zoom-out"},
+    {"text": "To this day, the mystery remains unsolved. [whisper] What really fell?", "duration": 3.0, "image_prompt": "dark forest, single light in sky", "camera": "slow-zoom-in", "mood": "mystery"}
+  ]
+}

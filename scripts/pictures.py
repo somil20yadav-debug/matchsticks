@@ -32,7 +32,6 @@ import csv, glob, hashlib, os, re, shutil, subprocess, sys
 from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from render import unmark  # noqa: E402
 
 FIX = (" The attached image is only a character design reference: keep the same face, hair, proportions and "
        "line style (change clothes only if this prompt says so) and draw each person only once, inside the "
@@ -92,7 +91,7 @@ def refs(a):
     cuts = [float(c) for c in a[a.index("--cuts") + 1].split(",")] if "--cuts" in a else \
         [i / len(names) for i in range(1, len(names))]
     os.makedirs("img", exist_ok=True)
-    im = unmark(Image.open(sheet))
+    im = Image.open(sheet).convert("RGB")
     im.save("img/sheet.jpg", quality=95)
     xs = [0] + [int(c * im.width) for c in cuts] + [im.width]
     for n, x0, x1 in zip(names, xs, xs[1:]):
@@ -283,9 +282,6 @@ def cutouts(a):
         i = int(r["id"]); f = swap.get(i, i)
         if f in fs:
             im = Image.open(fs[f][0]).convert("RGB")
-            px = im.load(); w, h = im.size
-            bg = px[4, 4]
-            ImageDraw.Draw(im).rectangle((w - int(w * 0.12), h - int(h * 0.12), w, h), fill=bg)  # Flow sparkle
             im.save(f"elements/raw/{i:02d}.png")
         else:
             print("missing element", i)

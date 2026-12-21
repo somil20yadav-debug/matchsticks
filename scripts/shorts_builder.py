@@ -20,7 +20,6 @@ SCRIPTS_DIR = os.path.join(BASE_DIR, "scripts")
 sys.path.append(SCRIPTS_DIR)
 
 from caption_renderer import CaptionEngine, resolve_font
-from clean_watermarks import clean_image_surgical
 from project_resolver import resolve_project_dir
 
 
@@ -133,8 +132,7 @@ def build_short_video(slug, start_t=0.0, duration=15.0, short_name="short_9x16",
                     if os.path.exists(cand_png):
                         img_path = cand_png
                     elif os.path.exists(cand_webp):
-                        clean_image_surgical(cand_webp, cand_png)
-                        img_path = cand_png if os.path.exists(cand_png) else cand_webp
+                        img_path = cand_webp
                     elif os.path.exists(cand_jpg):
                         img_path = cand_jpg
                     elif os.path.exists(os.path.join(project_dir, img_rel)):
@@ -189,8 +187,7 @@ def build_short_video(slug, start_t=0.0, duration=15.0, short_name="short_9x16",
                     if os.path.exists(cand_png):
                         img_path = cand_png
                     elif os.path.exists(cand_webp):
-                        clean_image_surgical(cand_webp, cand_png)
-                        img_path = cand_png if os.path.exists(cand_png) else cand_webp
+                        img_path = cand_webp
                     elif os.path.exists(cand_jpg):
                         img_path = cand_jpg
                     elif os.path.exists(os.path.join(project_dir, img_rel)):
