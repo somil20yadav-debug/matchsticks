@@ -1,6 +1,9 @@
-# Optional local models — only if you want local Whisper/Kokoro/GPU images
-# It also runs without them: provide your own VO.wav, captions follow scene
-# timing, drop in your own images or run the --mock demo. Doctor reports what is missing.
+# Optional local models — Kokoro voice / GPU images, plus faster-whisper.
+# faster-whisper stays optional to INSTALL (it downloads a model), but when
+# it is present the pipeline/renderer automatically generate exact WORDS.tsv
+# word timing from VO.wav — no manual step. Without it, captions fall back
+# to scene-timing estimates and QC/render warn loudly that sync can drift.
+# Doctor reports what is missing and the fix.
 faster-whisper>=1.0.0
 kokoro>=0.9.0
 torch

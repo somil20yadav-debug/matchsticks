@@ -9,7 +9,7 @@ import json, os, subprocess, sys
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS_DIR = os.path.join(BASE_DIR, "scripts")
 sys.path.insert(0, SCRIPTS_DIR)
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 
 def print_menu():
@@ -29,13 +29,16 @@ def print_menu():
     story <slug> --topic "…"   scene beats + image prompts
     generate <slug> [--provider web|gemini|local|mock]
     voice <slug> [--engine edge|kokoro|eleven]
-    ingest <slug>          word timing for your own VO.wav (Whisper)
+    ingest <slug>          word timing for your own VO.wav (Whisper;
+                               make/render also generate it automatically)
     images <slug>          image order check (s01.jpg, two-image s01b.jpg)
     sound <slug>           scene-mood BGM + SFX + ducking -> mix.wav
-    captions <slug>        caption sync report
+    captions <slug>        caption sync report (exact vs scene-estimate)
     qc <slug>              quality check (black frames, empty scenes)
     render <slug> [--preset long|short] [--draft] [--fast]
     short <slug>           vertical Short render
+    reel <slug> --title "…"  reel layout v2: title top, image middle,
+                               live caption bottom (1080x1920)
     upload <slug>          title/description/chapters/SRT pack
     report <slug>          report file back for A10
     style <slug> --font anton --caption minimal --camera slow-zoom-in
@@ -97,6 +100,13 @@ def main(argv=None):
                                         os.path.join(project_dir, "mix.wav"))
         audio_engine.write_qc(project_dir, report)
         print(json.dumps(report, indent=2))
+    elif action == "reel":
+        import shorts_builder
+        print(shorts_builder.build_short_video(
+            slug, start_t=float(_opt(rest, "--start", 0.0)),
+            duration=float(_opt(rest, "--duration", 0) or 0) or None,
+            short_name=_opt(rest, "--name", f"{slug}_reel_9x16"),
+            mode="reel", hook_title=_opt(rest, "--title")))
     elif action in ("render", "short"):
         scenes = project_tools.read_scenes(project_dir)
         preset = "short" if action == "short" else _opt(rest, "--preset", "long")

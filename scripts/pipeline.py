@@ -4,7 +4,7 @@ import numpy as np
 from scipy.io import wavfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import audio_engine, project_tools, simple_render
+import audio_engine, project_tools, simple_render, word_timing
 from project_resolver import resolve_project_dir
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -104,7 +104,28 @@ def make(slug, topic=None, script_file=None, pack=None, mock=False, draft=False,
         subprocess.run(cmd, check=True)
     run("voice", do_voice)
 
-    run("captions", lambda: project_tools.caption_sync_check(project_dir))
+    def do_captions():
+        # Exact word timing is generated here, automatically, from VO.wav
+        # (faster-whisper when installed). No manual ingest step. Mock
+        # voice is a placeholder tone, so timing it would be meaningless.
+        if mock:
+            print("[captions] mock voice: skipping word timing, "
+                  "captions will follow scene timing (demo only)")
+            return {"source": "scene-estimate", "mock": True}
+        report = word_timing.ensure_word_timing(project_dir)
+        if report["warning"]:
+            print(f"[captions] WARNING: {report['warning']}")
+        else:
+            print(f"[captions] exact word timing ready: "
+                  f"{report['words']} words -> WORDS.tsv")
+        check = project_tools.caption_sync_check(project_dir)
+        return {**report, "check": check}
+    # Resume must not skip captions forever if WORDS.tsv never got made
+    # (e.g. faster-whisper was installed after the first run).
+    if "captions" in state["done"] and not mock and \
+            not word_timing.words_are_fresh(project_dir):
+        state["done"].remove("captions")
+    run("captions", do_captions)
 
     def do_audio():
         report = audio_engine.build_mix(os.path.join(project_dir, "VO.wav"),
@@ -114,8 +135,9 @@ def make(slug, topic=None, script_file=None, pack=None, mock=False, draft=False,
     run("audio", do_audio)
 
     style = project_tools.load_style(project_dir)
-    run("render", lambda: simple_render.render(project_dir, scenes, preset=preset,
-                                               draft=draft, style=style))
+    run("render", lambda: simple_render.render(
+        project_dir, scenes, preset=preset, draft=draft, style=style,
+        auto_word_timing=not mock))
     run("upload", lambda: project_tools.upload_pack(project_dir))
     result = run("report", lambda: project_tools.write_report(project_dir)[1])
     print(f"MAKE DONE: {project_dir}/exports")

@@ -8,6 +8,11 @@ Renders television & mobile-first vertical documentaries (1080x1920):
 
 Usage:
     python scripts/shorts_builder.py <slug> [--start 0.0] [--duration 15.0] [--name short_hook] [--font anton] [--style minimal]
+    python scripts/shorts_builder.py <slug> --mode reel --title "Hook title"
+
+Reel layout v2 (--mode reel, 1080x1920): hook title on top, the scene
+image filling the middle (contain-fit over a blurred, darkened cover
+background, so nothing is cropped), live captions at the bottom.
 """
 
 import csv, glob, json, math, os, subprocess, sys
@@ -21,6 +26,93 @@ sys.path.append(SCRIPTS_DIR)
 
 from caption_renderer import CaptionEngine, resolve_font
 from project_resolver import resolve_project_dir
+
+# --- Reel layout v2 zones (1080x1920): title / image / caption ---
+REEL_W, REEL_H = 1080, 1920
+REEL_TITLE_ZONE = (0, 0, REEL_W, 360)
+REEL_IMAGE_ZONE = (0, 360, REEL_W, 1500)
+REEL_CAPTION_ZONE = (0, 1500, REEL_W, REEL_H)
+REEL_BG = (12, 12, 18)
+
+
+def _wrap_text(draw, text, font, max_w):
+    lines, cur = [], ""
+    for word in text.split():
+        trial = f"{cur} {word}".strip()
+        if draw.textlength(trial, font=font) <= max_w or not cur:
+            cur = trial
+        else:
+            lines.append(cur)
+            cur = word
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def reel_image_panel(base_img, zone=REEL_IMAGE_ZONE):
+    """Image filling the middle zone: blurred cover background + the full
+    image contain-fit on top (blur-fit, zero cropping of the artwork)."""
+    zw, zh = zone[2] - zone[0], zone[3] - zone[1]
+    scale = max(zw / base_img.width, zh / base_img.height)
+    bg = base_img.resize((max(zw, int(base_img.width * scale)),
+                          max(zh, int(base_img.height * scale))),
+                         Image.Resampling.LANCZOS)
+    x = (bg.width - zw) // 2
+    y = (bg.height - zh) // 2
+    bg = bg.crop((x, y, x + zw, y + zh)).filter(
+        ImageFilter.GaussianBlur(radius=28))
+    bg = Image.blend(bg, Image.new("RGB", (zw, zh), (0, 0, 0)), 0.35)
+    fit = min(zw / base_img.width, zh / base_img.height)
+    fg = base_img.resize((max(1, int(base_img.width * fit)),
+                          max(1, int(base_img.height * fit))),
+                         Image.Resampling.LANCZOS)
+    bg.paste(fg, ((zw - fg.width) // 2, (zh - fg.height) // 2))
+    return bg
+
+
+def render_reel_frame(base_img, title="", caption_words=None, active=-1,
+                      font="anton", panel=None):
+    """One 1080x1920 reel frame: title top, image middle, caption bottom.
+
+    ``caption_words`` is the on-screen phrase; ``active`` indexes the live
+    spoken word (yellow), -1 for none. ``panel`` lets the caller cache
+    reel_image_panel() per scene image instead of blurring every frame.
+    """
+    frame = Image.new("RGB", (REEL_W, REEL_H), REEL_BG)
+    frame.paste(panel if panel is not None else reel_image_panel(base_img),
+                (REEL_IMAGE_ZONE[0], REEL_IMAGE_ZONE[1]))
+    draw = ImageDraw.Draw(frame)
+    if title:
+        font_title = resolve_font(font, 72)
+        lines = _wrap_text(draw, title.upper(), font_title, REEL_W - 120)[:3]
+        line_h = 84
+        y = REEL_TITLE_ZONE[1] + (REEL_TITLE_ZONE[3] - REEL_TITLE_ZONE[1]
+                                  - line_h * len(lines)) // 2
+        for line in lines:
+            tw = draw.textlength(line, font=font_title)
+            draw.text(((REEL_W - tw) / 2, y), line, font=font_title,
+                      fill="#FFFFFF", stroke_width=2, stroke_fill="#000000")
+            y += line_h
+    if caption_words:
+        font_cap = resolve_font(font, 64)
+        widths = [draw.textlength(wd + " ", font=font_cap)
+                  for wd in caption_words]
+        # Shrink-to-fit a long phrase instead of clipping the edges.
+        total = sum(widths)
+        if total > REEL_W - 80:
+            font_cap = resolve_font(font, max(36, int(64 * (REEL_W - 80) / total)))
+            widths = [draw.textlength(wd + " ", font=font_cap)
+                      for wd in caption_words]
+            total = sum(widths)
+        x = (REEL_W - total) / 2
+        y = REEL_CAPTION_ZONE[1] + (REEL_CAPTION_ZONE[3]
+                                    - REEL_CAPTION_ZONE[1] - 80) // 2
+        for j, wd in enumerate(caption_words):
+            colour = "#FFD02A" if j == active else "#FFFFFF"
+            draw.text((x, y), wd, font=font_cap, fill=colour,
+                      stroke_width=3, stroke_fill="#000000")
+            x += widths[j]
+    return frame
 
 
 def slice_audio(mix_path, out_slice_path, start_t, duration_t):
@@ -223,6 +315,19 @@ def build_short_video(slug, start_t=0.0, duration=15.0, short_name="short_9x16",
     print(f"Rendering {total_frames} vertical frames with Smart Pan-and-Scan & {style.upper()} captions...")
 
     img_cache = {}
+    reel_panel_cache = {}
+    timed_words = []
+    if mode == "reel":
+        try:
+            import word_timing
+            # Exact timing first: generate WORDS.tsv automatically if the
+            # voiceover is there and faster-whisper is installed.
+            report = word_timing.ensure_word_timing(project_dir)
+            if report["warning"]:
+                print(f"[captions] {report['warning']}")
+            timed_words = word_timing.load_words(words_path)
+        except Exception as e:
+            print(f"[captions] word timing unavailable: {e}")
 
     for f_idx in range(total_frames):
         t = f_idx / fps
@@ -242,7 +347,42 @@ def build_short_video(slug, start_t=0.0, duration=15.0, short_name="short_9x16",
         else:
             base_img = Image.new("RGB", (1920, 1080), (35, 25, 45))
 
-        if mode == "black":
+        if mode == "reel":
+            # Reel layout v2: title top, blur-fit image middle, caption
+            # bottom. Caption words come from WORDS.tsv exact timing when
+            # present; otherwise the scene text by progress (fallback).
+            panel_key = active_sc.get("img_path") if active_sc else None
+            if panel_key not in reel_panel_cache:
+                reel_panel_cache[panel_key] = reel_image_panel(base_img)
+            chunk_words, active_idx = [], -1
+            if timed_words:
+                gt = start_t + t
+                idx = next((k for k, wd in enumerate(timed_words)
+                            if wd["start"] <= gt <= wd["end"]), None)
+                if idx is None:
+                    idx = max((k for k, wd in enumerate(timed_words)
+                               if wd["start"] <= gt), default=0)
+                    chunk_start = (idx // 6) * 6
+                    chunk_words = [wd["word"] for wd in
+                                   timed_words[chunk_start:chunk_start + 6]]
+                else:
+                    chunk_start = (idx // 6) * 6
+                    chunk_words = [wd["word"] for wd in
+                                   timed_words[chunk_start:chunk_start + 6]]
+                    active_idx = idx - chunk_start
+            elif active_sc and active_sc.get("text"):
+                words = active_sc["text"].replace("|", " ").split()
+                sc_dur = max(active_sc["t1"] - active_sc["t0"], 0.1)
+                prog = min(max((t - active_sc["t0"]) / sc_dur, 0.0), 1.0)
+                idx = min(len(words) - 1, int(prog * len(words))) if words else 0
+                chunk_start = (idx // 6) * 6
+                chunk_words = words[chunk_start:chunk_start + 6]
+                active_idx = idx - chunk_start
+            frame = render_reel_frame(
+                base_img, title=hook_title or "",
+                caption_words=chunk_words, active=active_idx, font=font,
+                panel=reel_panel_cache[panel_key])
+        elif mode == "black":
             # -------------------------------------------------------------
             # EXACT ASPECT RATIO PRESERVED ON BLACK BACKGROUND (Zero cropping / cutting)
             # -------------------------------------------------------------
@@ -279,10 +419,10 @@ def build_short_video(slug, start_t=0.0, duration=15.0, short_name="short_9x16",
                 font_sub = resolve_font(font, 50)
 
                 if len(lines) == 1:
-                    t = lines[0].upper()
-                    bb = font_num.getbbox(t)
+                    card_text = lines[0].upper()
+                    bb = font_num.getbbox(card_text)
                     lw = bb[2] - bb[0]
-                    draw_card.text(((vid_w - lw) // 2, (vid_h - 90) // 2), t, font=font_num, fill="#FFD02A")
+                    draw_card.text(((vid_w - lw) // 2, (vid_h - 90) // 2), card_text, font=font_num, fill="#FFD02A")
                 elif len(lines) >= 2:
                     t1 = lines[0].upper()
                     t2 = " ".join(lines[1:]).upper()

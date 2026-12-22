@@ -47,6 +47,15 @@ again skips the steps already done (resume). `--dry-run` only shows the
 plan. `--mock` is an offline demo: placeholder image/voice, not real
 narration.
 
+The captions step needs no manual work: it generates exact word timing
+(`WORDS.tsv`) from `VO.wav` with faster-whisper when that is installed,
+and the live caption word follows that timing in the render. Rendering
+directly (`render`/`reel`) does the same check first, and regenerates
+the timing if the voiceover changed. Scenes longer than 6 seconds are
+auto-split into sub-scenes at render (same image, fresh camera move) so
+one still never sits frozen; `qc` flags long scenes with the split it
+will make.
+
 ### Optional local models
 
 For local Whisper caption timing, Kokoro voice, or GPU image generation:
@@ -55,9 +64,11 @@ For local Whisper caption timing, Kokoro voice, or GPU image generation:
 pip install -r requirements-local.txt
 ```
 
-It also runs without them — provide your own `VO.wav`, captions will
-follow scene timing, and the `captions` command will clearly say that
-Whisper is needed for exact sync.
+faster-whisper is optional to install (it downloads a model), but when
+present its use is automatic and mandatory — there is no manual ingest
+step to forget. Without it the engine still runs, but captions fall back
+to scene-timing estimates and `doctor`, `captions`, `qc` and the render
+report all warn loudly that sync can drift from the voice.
 
 ## Commands
 
@@ -71,7 +82,8 @@ Whisper is needed for exact sync.
 | `sound <slug>` | scene-mood BGM + SFX + voice ducking → `mix.wav` |
 | `captions <slug>` | caption sync report |
 | `qc <slug>` | quality check — black frames, empty scenes, timing |
-| `render <slug> [--preset long\|short] [--draft]` | MP4 render |
+| `render <slug> [--preset long\|short] [--draft] [--fast]` | MP4 render |
+| `reel <slug> --title "…"` | reel layout v2 (1080×1920): title top, blur-fit image middle, live caption bottom |
 | `upload <slug>` | title/description/chapters/SRT pack |
 | `report <slug>` | report file back for A10 |
 | `style <slug> --font … --caption … --camera …` | lock your own style |
@@ -104,6 +116,38 @@ python -m unittest discover -s tests -v
 ## License
 
 MIT — [LICENSE](LICENSE).
+
+## Production fixes (v1.3.0)
+
+Learned from the next production renders (caption drift, frozen
+8–11s scenes, ~19 minutes for 18,659 frames):
+
+- **Caption sync is automatic:** the pipeline and renderer generate
+  `WORDS.tsv` word timing from `VO.wav` via faster-whisper with no
+  manual step, regenerate it when the voiceover is newer, and light the
+  live word from that exact timing. Scene-timing estimates are fallback
+  only, with a loud `CAPTION SYNC FALLBACK` warning in `doctor`,
+  `captions`, `qc` and the render report.
+- **Reel layout v2:** `reel <slug> --title "…"` renders 1080×1920 with
+  the hook title on top, the scene image filling the middle (contain-fit
+  over a blurred background, nothing cropped), and live captions at the
+  bottom.
+- **Scene cap:** scenes over 6s are flagged by `qc` with a split
+  suggestion and auto-split at render where safe (enough narration
+  text), reusing the image with a fresh camera move per sub-scene; cut
+  times snap to spoken-word starts when word timing exists.
+- **Render speed:** scene images are no longer upscaled just to be
+  downscaled again (one resample from the source — faster and sharper),
+  upcoming zoom-step frames are prefetched on worker threads while the
+  main thread feeds ffmpeg, captions composite only the bottom strip
+  over cached frame bytes, and the crossfade no longer copies a frame
+  it throws away. Same resolution, fps, encoder and LANCZOS quality.
+  Measured interleaved A/B on the same 240-frame 1920×1080 render with
+  production images (2 runs each, CPU-throttled test VM, so treat the
+  ratio as the result, not the absolutes): v1.2.0 averaged 176 ms/frame,
+  v1.3.0 averaged 99 ms/frame — about 1.8× faster. Projected (not
+  measured) onto the 18,659-frame production render, ~19 minutes
+  becomes roughly 11 minutes on comparable hardware.
 
 ## Production fixes (v1.2.0)
 

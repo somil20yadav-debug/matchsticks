@@ -7,7 +7,7 @@ BASE_PACKAGES = [("PIL", "Pillow"), ("numpy", "numpy"), ("scipy", "scipy"),
                  ("requests", "requests"), ("edge_tts", "edge-tts"),
                  ("soundfile", "soundfile"), ("cv2", "opencv-python"),
                  ("skimage", "scikit-image")]
-LOCAL_PACKAGES = [("faster_whisper", "faster-whisper"), ("kokoro", "kokoro"),
+LOCAL_PACKAGES = [("kokoro", "kokoro"),
                   ("torch", "torch"), ("diffusers", "diffusers"),
                   ("transformers", "transformers")]
 
@@ -23,9 +23,16 @@ def doctor():
     for mod, pkg in BASE_PACKAGES:
         rows.append((f"package {pkg}", importlib.util.find_spec(mod) is not None, "",
                      "pip install -r requirements.txt"))
+    # faster-whisper is optional to install, but it is what makes caption
+    # timing exact: without it the pipeline warns loudly and falls back to
+    # scene-timing estimates. Doctor must say that plainly, not bury it.
+    rows.append(("optional caption-sync faster-whisper",
+                 importlib.util.find_spec("faster_whisper") is not None, "",
+                 "pip install faster-whisper (or -r requirements-local.txt) "
+                 "— without it captions follow scene timing and can drift"))
     for mod, pkg in LOCAL_PACKAGES:
         rows.append((f"optional local {pkg}", importlib.util.find_spec(mod) is not None, "",
-                     "pip install -r requirements-local.txt (only for local Whisper/Kokoro/GPU)"))
+                     "pip install -r requirements-local.txt (only for local Kokoro/GPU)"))
     print("MATCHSTICKS DOCTOR")
     hard_fail = False
     for name, ok, detail, fix in rows:
@@ -51,6 +58,7 @@ def read_scenes(project_dir):
             for i, r in enumerate(rows):
                 text = r.get("text") or r.get("line") or r.get("narration") or ""
                 scenes.append({"text": text,
+                               "image_index": int(r["image"]) if (r.get("image") or "").strip().isdigit() else i + 1,
                                "start": float(r.get("start") or i * 2.5),
                                "end": float(r.get("end") or (i + 1) * 2.5),
                                "image_prompt": r.get("image_prompt") or r.get("prompt") or "",
@@ -73,7 +81,8 @@ def caption_sync_check(project_dir):
     words_path = os.path.join(project_dir, "WORDS.tsv")
     scenes = read_scenes(project_dir)
     report = {"words_file": os.path.exists(words_path), "scenes": len(scenes),
-              "problems": [], "source": "whisper" if os.path.exists(words_path) else "scene-estimate"}
+              "problems": [], "warning": None,
+              "source": "whisper-words" if os.path.exists(words_path) else "scene-estimate"}
     if os.path.exists(words_path):
         with open(words_path, encoding="utf-8") as f:
             rows = list(csv.DictReader(f, delimiter="\t"))
@@ -90,9 +99,14 @@ def caption_sync_check(project_dir):
             if s2 - e > 3:
                 report["problems"].append(f"gap {round(s2 - e, 1)}s at {round(e, 1)}s")
     else:
-        report["problems"].append("no WORDS.tsv — captions will follow scene timing; "
-                                   "run ingest for exact sync (needs faster-whisper)")
-    report["ok"] = not [p for p in report["problems"] if "no WORDS.tsv" not in p]
+        report["warning"] = ("CAPTION SYNC FALLBACK: no WORDS.tsv, so live "
+                             "captions follow scene timing and can drift "
+                             "from the voice. Install faster-whisper "
+                             "(pip install faster-whisper) and the pipeline "
+                             "will generate exact word timing automatically.")
+        report["problems"].append(report["warning"])
+    report["exact"] = report["source"] == "whisper-words"
+    report["ok"] = report["exact"] and not report["problems"]
     return report
 
 
@@ -197,11 +211,18 @@ def quality_check(project_dir):
     problems, warnings = [], []
     if not scenes:
         problems.append("no scenes found (SCENES.tsv/LINES.tsv/SCRIPT.md)")
+    try:
+        import scene_timing
+    except ImportError:  # imported as a package module
+        from scripts import scene_timing
+    long_scenes = []
     for i, sc in enumerate(scenes, 1):
         if not sc["text"].strip():
             problems.append(f"scene {i} is empty")
-        if sc["end"] - sc["start"] > 8:
-            warnings.append(f"scene {i} is very long ({round(sc['end'] - sc['start'], 1)}s)")
+        suggestion = scene_timing.split_suggestion(sc, i)
+        if suggestion:
+            warnings.append(suggestion)
+            long_scenes.append(i)
     img = image_order_check(project_dir, len(scenes))
     problems += img["problems"]
     # black frame: catch an image that is almost entirely black
@@ -226,7 +247,8 @@ def quality_check(project_dir):
         warnings.append(thumb["warning"])
     return {"ok": not problems, "problems": problems, "warnings": warnings,
             "scenes": len(scenes), "images": img, "captions": cap,
-            "thumbnail": thumb}
+            "scene_cap_seconds": scene_timing.MAX_SCENE_SECONDS,
+            "long_scenes": long_scenes, "thumbnail": thumb}
 
 
 # ---------- style save ----------

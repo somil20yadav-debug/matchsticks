@@ -305,45 +305,26 @@ def convert_to_broadcast_wav(in_path, out_wav):
 
 
 def run_whisper_alignment(wav_path, out_tsv):
-    """Aligns VO.wav into WORDS.tsv with exact word timestamps."""
-    print("Aligning speech timestamps with Whisper...")
-    words = []
+    """Aligns VO.wav into WORDS.tsv with exact word timestamps.
+
+    Delegates to word_timing (the one place that talks to faster-whisper).
+    Missing faster-whisper is a clear, actionable error here -- this is an
+    explicit ingest/synthesize command, so failing loudly beats silently
+    writing scene-estimate timing.
+    """
+    print("Aligning speech timestamps with faster-whisper...")
     try:
-        from faster_whisper import WhisperModel
-        model = WhisperModel("base", device="cpu", compute_type="int8")
-        segments, _ = model.transcribe(wav_path, word_timestamps=True)
-        w_idx = 0
-        for seg in segments:
-            for w in seg.words:
-                words.append({
-                    "line": str(seg.id),
-                    "i": str(w_idx),
-                    "start": f"{w.start:.3f}",
-                    "end": f"{w.end:.3f}",
-                    "word": w.word.strip()
-                })
-                w_idx += 1
-    except Exception:
-        import whisper
-        model = whisper.load_model("base")
-        res = model.transcribe(wav_path, word_timestamps=True)
-        w_idx = 0
-        for s_idx, seg in enumerate(res.get("segments", [])):
-            for w in seg.get("words", []):
-                words.append({
-                    "line": str(s_idx),
-                    "i": str(w_idx),
-                    "start": f"{w['start']:.3f}",
-                    "end": f"{w['end']:.3f}",
-                    "word": w["word"].strip()
-                })
-                w_idx += 1
-
-    with open(out_tsv, "w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=["line", "i", "start", "end", "word"], delimiter="\t")
-        writer.writeheader()
-        writer.writerows(words)
-
+        import word_timing
+    except ImportError:
+        from scripts import word_timing
+    try:
+        words = word_timing.transcribe_words(wav_path)
+    except word_timing.WordTimingUnavailable as e:
+        sys.exit(f"[ERROR] {e}")
+    if not words:
+        sys.exit("[ERROR] faster-whisper heard no words in the voiceover; "
+                 "WORDS.tsv was not written.")
+    word_timing.write_words_tsv(words, out_tsv)
     print(f"[OK] Generated {len(words)} aligned words -> {out_tsv}")
     return words
 
