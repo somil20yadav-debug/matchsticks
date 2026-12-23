@@ -31,11 +31,11 @@ line again** — it pulls the latest code and reinstalls. Prefer not to
 pipe a script? Clone the repo and run `./install.sh` (or `install.bat`
 on Windows) instead; `install.sh --dry-run` shows every step first.
 
-![Matchsticks menu: every command on one screen](assets/demo.jpg)
+![Matchsticks menu: every command on one screen](assets/demo.svg)
 
 *Real output of `python matchsticks.py menu`.*
 
-![A real frame from a Matchsticks production render, with live word-by-word captions](assets/demo-frame.jpg)
+![A real frame from a Matchsticks production render, with live word-by-word captions](assets/demo-frame.svg)
 
 *An actual frame from a production render for
 [ECHOES UNSEALED](https://www.youtube.com/@EchoesUnsealedOfficial) —
@@ -168,7 +168,7 @@ python matchsticks.py card counter --label YEAR --from 1 --to 15 --caption "15 S
 python matchsticks.py card title --text "…" --html-only   # write the HTML, render later
 ```
 
-![A real HyperFrames title card rendered by the card command](assets/hyperframes-title-card.jpg)
+![A real HyperFrames title card rendered by the card command](assets/hyperframes-title-card.svg)
 
 *Actual frame from `card title` above (5s, 1920×1080).*
 
