@@ -33,6 +33,14 @@ def doctor():
     for mod, pkg in LOCAL_PACKAGES:
         rows.append((f"optional local {pkg}", importlib.util.find_spec(mod) is not None, "",
                      "pip install -r requirements-local.txt (only for local Kokoro/GPU)"))
+    # HyperFrames cards are optional sugar (title/counter clips); the
+    # engine renders full videos without Node. Report it, never fail on it.
+    try:
+        import hyperframes_cards
+        rows.append(hyperframes_cards.doctor_row())
+    except Exception:
+        rows.append(("optional hyperframes cards", False, "",
+                     "optional, only for `card` clips: Node.js 22.19+ + FFmpeg"))
     print("MATCHSTICKS DOCTOR")
     hard_fail = False
     for name, ok, detail, fix in rows:

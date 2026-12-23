@@ -1,12 +1,64 @@
 # Matchsticks 🎬
 
-> **Created & developed by [Somil Yadav](https://github.com/somil20yadav-debug)**
-> From script to documentary video, on your own computer — no paid API.
+**From script to documentary video, on your own computer — no paid API.**
+Created & developed by [Somil Yadav](https://github.com/somil20yadav-debug).
+
+![Version](https://img.shields.io/badge/version-1.3.0-blue)
+![Tests](https://img.shields.io/badge/tests-35%20passing-brightgreen)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![Licence](https://img.shields.io/badge/licence-MIT-green)
+
+## Install in one line
+
+**Linux / macOS:**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/somil20yadav-debug/matchsticks/main/install.sh | bash
+```
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://raw.githubusercontent.com/somil20yadav-debug/matchsticks/main/install.ps1 | iex
+```
+
+That clones the repo, creates a local `.venv`, installs the base
+requirements into it, and runs the doctor check. Nothing is installed
+globally. Needs Git, Python 3.10+, and FFmpeg for rendering
+(`winget install Gyan.FFmpeg` / `brew install ffmpeg` / `apt install ffmpeg`
+— doctor tells you if it is missing). **To update later, run the same
+line again** — it pulls the latest code and reinstalls. Prefer not to
+pipe a script? Clone the repo and run `./install.sh` (or `install.bat`
+on Windows) instead; `install.sh --dry-run` shows every step first.
+
+![Matchsticks menu: every command on one screen](assets/demo.jpg)
+
+*Real output of `python matchsticks.py menu`.*
+
+![A real frame from a Matchsticks production render, with live word-by-word captions](assets/demo-frame.jpg)
+
+*An actual frame from a production render for
+[ECHOES UNSEALED](https://www.youtube.com/@EchoesUnsealedOfficial) —
+scene image, camera move, and the live caption word lit in yellow.*
+
+## Quick start
+
+```bash
+cd matchsticks
+.venv/bin/python matchsticks.py doctor   # what is present, what is missing, the fix
+.venv/bin/python matchsticks.py make examples/demo --pack examples/demo/pack.json --mock --draft
+```
+
+On Windows use `.venv\Scripts\python.exe` instead of `.venv/bin/python`.
+The second command is an offline demo render (placeholder image/voice,
+not real narration).
 
 Matchsticks is a local Python video engine: it cuts a script into scene
 beats, places images, adds voiceover, word-by-word caption timing,
 scene-mood BGM/SFX, camera movement, and renders the final MP4 — a long
-1080p video and a vertical Short, from the same project.
+1080p video and a vertical Short, from the same project. Its companion
+[Ashoka-10 (A10)](https://github.com/somil20yadav-debug/ashoka-10-engine)
+provides the topics, scripts and production packs.
 
 It is used in production for the
 [ECHOES UNSEALED](https://www.youtube.com/@EchoesUnsealedOfficial) channel's videos
@@ -22,9 +74,11 @@ in [CATALOG.md](CATALOG.md)).
 - You can drop in your own images (`img/clean/s01.jpg`, `s01b.jpg` for
   two-image motion), or use the optional providers.
 
-## Getting started
+## Getting started (manual install)
 
 ```bash
+git clone https://github.com/somil20yadav-debug/matchsticks.git
+cd matchsticks
 pip install -r requirements.txt
 python matchsticks.py doctor        # what is present, what is missing, the fix
 python matchsticks.py menu          # all commands in one place
@@ -84,6 +138,8 @@ report all warn loudly that sync can drift from the voice.
 | `qc <slug>` | quality check — black frames, empty scenes, timing |
 | `render <slug> [--preset long\|short] [--draft] [--fast]` | MP4 render |
 | `reel <slug> --title "…"` | reel layout v2 (1080×1920): title top, blur-fit image middle, live caption bottom |
+| `card title --text "…" [--subtitle "…"] [--vertical]` | optional HyperFrames title/hero/post-credit card (5–10s) |
+| `card counter --label YEAR --from 1 --to 15` | optional HyperFrames corner counter (year/money/day) |
 | `upload <slug>` | title/description/chapters/SRT pack |
 | `report <slug>` | report file back for A10 |
 | `style <slug> --font … --caption … --camera …` | lock your own style |
@@ -97,6 +153,38 @@ the final mix is normalized to YouTube loudness (~-14 LUFS, RMS approx).
 The report lands in `audio_qc.json`. All BGM/SFX is generated in code —
 no samples, nothing that can draw a copyright claim.
 
+## Optional: HyperFrames cards
+
+Short animated cards — title, hero-name reveal, post-credit, reel hook,
+corner counter (year/money/day) — can be rendered with
+[HyperFrames](https://hyperframes.heygen.com), **HeyGen's open-source
+framework (Apache License 2.0)**. It is their work, not Matchsticks';
+Matchsticks only writes the composition HTML and calls their CLI.
+Local render is free: no account, API key, or watermark.
+
+```bash
+python matchsticks.py card title --text "FIVE EMBERS" --subtitle "Part 1 — Ohmi" --kicker "Echoes Unsealed"
+python matchsticks.py card counter --label YEAR --from 1 --to 15 --caption "15 SAAL. EK HI CELL."
+python matchsticks.py card title --text "…" --html-only   # write the HTML, render later
+```
+
+![A real HyperFrames title card rendered by the card command](assets/hyperframes-title-card.jpg)
+
+*Actual frame from `card title` above (5s, 1920×1080).*
+
+Honest limits: this is **optional** — without Node.js, Matchsticks
+renders full videos exactly as before, and `doctor` reports the card
+row as missing without failing. Rendering a card needs Node.js 22.19+,
+npx, and FFmpeg; the first render downloads the pinned CLI
+(`hyperframes@0.10.60`) via npx, so it needs network once. It is slow
+(frame-by-frame in a browser): measured here, a 5-second 1920×1080
+title card took ~45 seconds, and a 6-second vertical counter card
+took far longer on the same small VM. That is why cards are capped at 10 seconds — never
+render a full video this way; the normal `render`/`reel` path exists
+for that. The composition folder is saved next to the MP4
+(`title-card-hyperframes/index.html`) and is plain HTML/CSS you can
+edit and re-render.
+
 ## With A10
 
 ASHOKA-10 provides the topic/script/thumbnail ideas, Matchsticks makes
@@ -107,7 +195,7 @@ error; a wrong video is never made silently. After rendering,
 `matchsticks_report.json` comes back for A10 to read.
 Example: [examples/demo/pack.json](examples/demo/pack.json).
 
-## Tests
+## Tests — 35 passing
 
 ```bash
 python -m unittest discover -s tests -v

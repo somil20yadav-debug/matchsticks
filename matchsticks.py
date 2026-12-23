@@ -39,6 +39,10 @@ def print_menu():
     short <slug>           vertical Short render
     reel <slug> --title "…"  reel layout v2: title top, image middle,
                                live caption bottom (1080x1920)
+    card title --text "…" [--subtitle "…"] [--vertical] [--out card.mp4]
+                           optional HyperFrames title/hero/post-credit card (5-10s)
+    card counter --label YEAR --from 1 --to 15 [--caption "…"] [--out card.mp4]
+                           optional HyperFrames corner counter (year/money/day)
     upload <slug>          title/description/chapters/SRT pack
     report <slug>          report file back for A10
     style <slug> --font anton --caption minimal --camera slow-zoom-in
@@ -55,6 +59,56 @@ def _opt(args, name, default=None):
     return default
 
 
+def _card(args):
+    """Optional HyperFrames card clip (title/counter). See
+    scripts/hyperframes_cards.py — HeyGen's Apache-2.0 framework,
+    used only for 5-10s cards; Matchsticks works without Node."""
+    import hyperframes_cards as hf
+    kind = args[0].lower() if args else ""
+    rest = args[1:]
+    vertical = "--vertical" in rest or kind == "counter"
+    width, height = (1080, 1920) if vertical else (1920, 1080)
+    duration = float(_opt(rest, "--duration", 6 if kind == "counter" else 5))
+    if kind == "title":
+        text = _opt(rest, "--text")
+        if not text:
+            print('Usage: card title --text "…" [--subtitle "…"] [--kicker "…"] '
+                  '[--vertical] [--duration 5] [--out card.mp4] [--html-only]')
+            return 1
+        page = hf.title_card_html(text, subtitle=_opt(rest, "--subtitle", ""),
+                                  kicker=_opt(rest, "--kicker", ""),
+                                  duration=duration, width=width, height=height)
+        name = "title-card"
+    elif kind == "counter":
+        page = hf.counter_card_html(
+            _opt(rest, "--label", "YEAR"), int(_opt(rest, "--from", 1)),
+            int(_opt(rest, "--to", 15)), caption=_opt(rest, "--caption", ""),
+            prefix=_opt(rest, "--prefix", ""), suffix=_opt(rest, "--suffix", ""),
+            duration=duration, width=width, height=height)
+        name = "counter-card"
+    else:
+        print("Usage: card title|counter …   (see `menu`)")
+        return 1
+    out = _opt(rest, "--out", os.path.join("exports", f"{name}.mp4"))
+    project = _opt(rest, "--project",
+                   os.path.join(os.path.dirname(os.path.abspath(out)) or ".",
+                                f"{name}-hyperframes"))
+    hf.write_composition(project, page, name=name)
+    print(f"Composition written: {project} (index.html — edit it freely)")
+    if "--html-only" in rest:
+        print("HTML only. Render later with:")
+        print(f"  npx --yes {hf.HYPERFRAMES_CLI} render {project} -o {out}")
+        return 0
+    try:
+        report = hf.render_composition(project, out)
+    except hf.HyperFramesUnavailable as e:
+        print(f"[card] {e}")
+        print("[card] The composition is saved; render it on a machine with Node 22.19+.")
+        return 1
+    print(json.dumps(report, indent=2))
+    return 0
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("menu", "help", "-h", "--help"):
@@ -63,11 +117,16 @@ def main(argv=None):
         print(VERSION); return 0
     action, args = argv[0].lower(), argv[1:]
 
+    # doctor/card first: both must work even when heavy deps are missing
+    # (doctor's whole job is reporting that; card needs only Node).
+    if action == "card":
+        return _card(args)
+    if action == "doctor":
+        import project_tools
+        return project_tools.doctor()
+
     import pipeline, project_tools, audio_engine, simple_render
     from project_resolver import resolve_project_dir
-
-    if action == "doctor":
-        return project_tools.doctor()
     if action == "batch":
         slugs = [a for a in args if not a.startswith("--")]
         if not slugs:

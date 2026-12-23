@@ -75,3 +75,9 @@ desktop.ini
 .matchsticks_state.json
 __pycache__/
 *.pyc
+
+# Local install (install.sh / install.ps1)
+.venv/
+
+# HyperFrames card render temp (composition HTML itself is kept)
+*-hyperframes/.tmp/
