@@ -41,8 +41,13 @@ def resolve_font(font_name, size):
         except Exception:
             pass
 
-    # Fallback search
-    for p in [r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\segoeui.ttf"]:
+    # Fallback search: Windows fonts, then Linux bold sans, so a missing
+    # registry font (e.g. bahnschrift on Linux) never drops to the tiny
+    # bitmap default that is unreadable on a phone.
+    for p in [r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\segoeui.ttf",
+              "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+              "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+              "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]:
         if os.path.exists(p):
             return ImageFont.truetype(p, size)
     return ImageFont.load_default()

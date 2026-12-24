@@ -49,6 +49,78 @@ def _wrap_text(draw, text, font, max_w):
     return lines
 
 
+# --- Black-mode reel header (23 Dec format lock) ---
+# Blue username badge readable on a phone, big title taking most of the
+# width, 16:9 scene whole in the middle, caption below. Sizes are for
+# the 1080-wide canvas.
+BADGE_SIZE = 48
+BADGE_COLOUR = "#58a6ff"
+TITLE_MAX_SIZE = 100
+TITLE_MIN_SIZE = 44
+TITLE_MAX_W = REEL_W - 80
+
+
+def fit_title(draw, text, font_name="anton", max_w=TITLE_MAX_W,
+              max_size=TITLE_MAX_SIZE, min_size=TITLE_MIN_SIZE):
+    """Largest title size that fits the width in at most two lines.
+
+    Short titles render big (scroll-stopping); long titles wrap to two
+    lines and shrink instead of clipping off the edges.
+    Returns (font, lines, size).
+    """
+    text = text.upper()
+    for size in range(max_size, min_size - 1, -4):
+        font = resolve_font(font_name, size)
+        lines = _wrap_text(draw, text, font, max_w)
+        if len(lines) <= 2 and all(
+                draw.textlength(line, font=font) <= max_w for line in lines):
+            return font, lines, size
+    font = resolve_font(font_name, min_size)
+    return font, _wrap_text(draw, text, font, max_w)[:2], min_size
+
+
+def draw_black_header(frame, badge_text, hook_title, vid_y, font="anton"):
+    """Badge + title in the black band above the scene. Returns the
+    (badge_size, title_size) actually used, for QC/tests."""
+    draw = ImageDraw.Draw(frame)
+    font_badge = resolve_font("bahnschrift", BADGE_SIZE)
+    badge_str = badge_text or "@echoes.unsealed"
+    bw = draw.textlength(badge_str, font=font_badge)
+    # Sit the header just above the scene, like the format reference.
+    font_title, lines, title_size = fit_title(draw, hook_title, font)
+    line_h = int(title_size * 1.12)
+    header_h = BADGE_SIZE + 18 + line_h * len(lines)
+    y = max(40, vid_y - header_h - 36)
+    draw.text(((REEL_W - bw) / 2, y), badge_str, font=font_badge,
+              fill=BADGE_COLOUR)
+    y += BADGE_SIZE + 18
+    for line in lines:
+        tw = draw.textlength(line, font=font_title)
+        draw.text(((REEL_W - tw) / 2, y), line, font=font_title,
+                  fill="#FFFFFF")
+        y += line_h
+    return BADGE_SIZE, title_size
+
+
+def black_scene_box(base_img, prog, scene_index=0, W=REEL_W, H=REEL_H):
+    """Scene size/position for black mode with gentle camera motion.
+
+    The whole 16:9 scene stays uncropped: motion is a slow zoom between
+    93% and 100% of the fit size (push on even scenes, pull on odd),
+    never larger than the fit, so nothing is ever cut off.
+    Returns (vid_w, vid_h, vid_x, vid_y).
+    """
+    bw, bh = base_img.size
+    aspect = bh / max(bw, 1)
+    vid_w, vid_h = W, int(W * aspect)
+    if vid_h > H:
+        vid_h, vid_w = H, int(H / aspect)
+    ease = 0.5 - 0.5 * math.cos(min(max(prog, 0.0), 1.0) * math.pi)
+    zoom = 0.93 + 0.07 * ease if scene_index % 2 == 0 else 1.0 - 0.07 * ease
+    w, h = max(2, int(vid_w * zoom)), max(2, int(vid_h * zoom))
+    return w, h, (W - w) // 2, (H - h) // 2
+
+
 def reel_image_panel(base_img, zone=REEL_IMAGE_ZONE):
     """Image filling the middle zone: blurred cover background + the full
     image contain-fit on top (blur-fit, zero cropping of the artwork)."""
@@ -388,20 +460,13 @@ def build_short_video(slug, start_t=0.0, duration=15.0, short_name="short_9x16",
             # -------------------------------------------------------------
             frame = Image.new("RGB", (W, H), (0, 0, 0))
 
-            bw, bh = base_img.size
-            aspect = bh / max(bw, 1)
-
-            # Fit dynamically into 1080x1920 while preserving full image width
-            vid_w = W  # 1080
-            vid_h = int(W * aspect)
-            if vid_h > H:
-                vid_h = H
-                vid_w = int(H / aspect)
-                vid_x = (W - vid_w) // 2
-                vid_y = 0
-            else:
-                vid_x = 0
-                vid_y = (H - vid_h) // 2
+            # Whole scene, never cropped, with a slow zoom (93%<->100%
+            # of fit size) so the frame is never static.
+            sc_dur = max(active_sc["t1"] - active_sc["t0"], 0.1)
+            sc_prog = min(max((t - active_sc["t0"]) / sc_dur, 0.0), 1.0)
+            scene_index = scenes.index(active_sc) if active_sc in scenes else 0
+            vid_w, vid_h, vid_x, vid_y = black_scene_box(
+                base_img, sc_prog, scene_index, W, H)
 
             # Scale exact frame untouched (Zero horizontal or vertical crop)
             scaled_frame = base_img.resize((vid_w, vid_h), Image.Resampling.LANCZOS)
@@ -437,19 +502,9 @@ def build_short_video(slug, start_t=0.0, duration=15.0, short_name="short_9x16",
             # Paste image into black canvas
             frame.paste(scaled_frame, (vid_x, vid_y))
 
-            # Render Opus Clip Style Top Viral Hook Title (Top black canvas)
+            # 23 Dec format lock: blue badge ~48px, big auto-fit title.
             if hook_title and vid_y > 60:
-                draw_top = ImageDraw.Draw(frame)
-                font_badge = resolve_font("bahnschrift", 24)
-                font_hook = resolve_font(font, 56)
-                badge_str = badge_text or "ECHOES UNSEALED"
-                b_bbox = font_badge.getbbox(badge_str)
-                top_badge_y = max(vid_y // 2 - 40, 40)
-                draw_top.text(((W - (b_bbox[2] - b_bbox[0])) // 2, top_badge_y), badge_str, font=font_badge, fill="#58a6ff")
-
-                h_text = hook_title.upper()
-                h_bbox = font_hook.getbbox(h_text)
-                draw_top.text(((W - (h_bbox[2] - h_bbox[0])) // 2, top_badge_y + 45), h_text, font=font_hook, fill="#FFFFFF")
+                draw_black_header(frame, badge_text, hook_title, vid_y, font)
 
             # Captions on pure black bottom canvas (Zero overlap with art)
             cap_y = min(H - 180, vid_y + vid_h + max((H - (vid_y + vid_h)) // 3, 20))
