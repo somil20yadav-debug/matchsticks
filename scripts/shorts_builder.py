@@ -15,7 +15,7 @@ image filling the middle (contain-fit over a blurred, darkened cover
 background, so nothing is cropped), live captions at the bottom.
 """
 
-import csv, glob, json, math, os, subprocess, sys
+import csv, glob, json, math, os, re, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy.io import wavfile
@@ -59,6 +59,137 @@ TITLE_MAX_SIZE = 100
 TITLE_MIN_SIZE = 44
 TITLE_MAX_W = REEL_W - 80
 
+# --- Reel format settings ---
+# Every part of the reel format is a setting, not a fixed look: each
+# creator formats reels their own way. The defaults below are the
+# current locked format, so with no setting changed the output is
+# exactly what it was before settings existed. Override per render
+# with CLI flags (see REEL_FLAG_HELP) or per project in style.json:
+#   {"reel": {"badge_text": "@you", "badge_colour": "#FF0000",
+#             "motion_on": false}}
+# CLI flags win over style.json, style.json wins over the defaults.
+# A value of None means "keep the mode's built-in behaviour" (auto-fit
+# title, per-mode caption size/colours/background).
+DEFAULT_REEL_SETTINGS = {
+    "badge_text": "@echoes.unsealed",
+    "badge_size": BADGE_SIZE,
+    "badge_colour": BADGE_COLOUR,
+    "badge_on": True,
+    "title_size": None,          # None = auto-fit (biggest that fits)
+    "title_colour": "#FFFFFF",
+    "title_on": True,
+    "caption_size": None,        # None = mode default (58 black, 64 reel)
+    "caption_colour": "#FFFFFF",
+    "caption_active_colour": None,  # None = mode default yellow
+    "motion_on": True,
+    "motion_zoom": 0.07,         # zoom travel, fraction of fit size
+    "motion_speed": 1.0,         # how fast the zoom completes
+    "background_colour": None,   # None = black / reel dark background
+}
+
+_BOOL_KEYS = ("badge_on", "title_on", "motion_on")
+_INT_KEYS = ("badge_size", "title_size", "caption_size")
+_FLOAT_KEYS = ("motion_zoom", "motion_speed")
+_COLOUR_KEYS = ("badge_colour", "title_colour", "caption_colour",
+                "caption_active_colour", "background_colour")
+
+REEL_FLAG_HELP = """Reel format settings (defaults = current locked format):
+  --badge "@you"          badge text        --no-badge
+  --badge-size 48         badge size px     --badge-colour "#58a6ff"
+  --title-size 72         fixed title px (default: auto-fit)  --no-title
+  --title-colour "#fff"   title colour
+  --caption-size 58       caption size px   --caption-colour "#fff"
+  --caption-active-colour "#FFD02A"         spoken-word colour
+  --no-motion             static scene      --motion-zoom 0.07
+  --motion-speed 1.0      zoom speed        --background "#000000"
+  Or set them per project in style.json under "reel": {...}."""
+
+
+def _coerce_setting(key, value):
+    if value is None:
+        return None
+    if key in _BOOL_KEYS:
+        if isinstance(value, str):
+            return value.strip().lower() not in ("0", "false", "no", "off")
+        return bool(value)
+    if key in _INT_KEYS:
+        value = int(value)
+        if value <= 0:
+            raise ValueError(f"reel setting {key} must be positive, got {value}")
+        return value
+    if key in _FLOAT_KEYS:
+        value = float(value)
+        if key == "motion_zoom" and not 0 <= value <= 0.5:
+            raise ValueError("reel setting motion_zoom must be between 0 and 0.5")
+        if key == "motion_speed" and value <= 0:
+            raise ValueError("reel setting motion_speed must be positive")
+        return value
+    if key in _COLOUR_KEYS:
+        value = str(value).strip()
+        if not re.fullmatch(r"#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?", value):
+            raise ValueError(f"reel setting {key} must be a hex colour like #58a6ff, got {value!r}")
+        return value
+    return value
+
+
+def resolve_reel_settings(overrides=None, project_dir=None):
+    """Defaults <- project style.json "reel" <- explicit overrides."""
+    settings = dict(DEFAULT_REEL_SETTINGS)
+    explicit = set()
+    if project_dir:
+        path = os.path.join(project_dir, "style.json")
+        if os.path.exists(path):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    saved = json.load(f).get("reel") or {}
+            except (ValueError, AttributeError):
+                saved = {}
+            for key, value in saved.items():
+                if key in settings:
+                    settings[key] = _coerce_setting(key, value)
+                    explicit.add(key)
+    for key, value in (overrides or {}).items():
+        if key not in settings:
+            raise ValueError(f"unknown reel setting: {key} "
+                             f"(known: {', '.join(sorted(settings))})")
+        if value is not None:
+            settings[key] = _coerce_setting(key, value)
+            explicit.add(key)
+    settings["_explicit"] = explicit
+    return settings
+
+
+def parse_reel_flags(argv):
+    """CLI flags -> settings overrides dict (shared by both CLIs)."""
+    def opt(name):
+        return argv[argv.index(name) + 1] if name in argv and argv.index(name) + 1 < len(argv) else None
+    flags = {
+        "badge_text": opt("--badge"), "badge_size": opt("--badge-size"),
+        "badge_colour": opt("--badge-colour") or opt("--badge-color"),
+        "title_size": opt("--title-size"),
+        "title_colour": opt("--title-colour") or opt("--title-color"),
+        "caption_size": opt("--caption-size"),
+        "caption_colour": opt("--caption-colour") or opt("--caption-color"),
+        "caption_active_colour": opt("--caption-active-colour") or opt("--caption-active-color"),
+        "motion_zoom": opt("--motion-zoom"), "motion_speed": opt("--motion-speed"),
+        "background_colour": opt("--background"),
+    }
+    overrides = {k: v for k, v in flags.items() if v is not None}
+    if "--no-badge" in argv:
+        overrides["badge_on"] = False
+    if "--no-title" in argv:
+        overrides["title_on"] = False
+    if "--no-motion" in argv:
+        overrides["motion_on"] = False
+    return overrides
+
+
+def _hex_rgb(colour):
+    colour = colour.lstrip("#")
+    if len(colour) == 3:
+        colour = "".join(c * 2 for c in colour)
+    return tuple(int(colour[i:i + 2], 16) for i in (0, 2, 4))
+
 
 def fit_title(draw, text, font_name="anton", max_w=TITLE_MAX_W,
               max_size=TITLE_MAX_SIZE, min_size=TITLE_MIN_SIZE):
@@ -79,30 +210,48 @@ def fit_title(draw, text, font_name="anton", max_w=TITLE_MAX_W,
     return font, _wrap_text(draw, text, font, max_w)[:2], min_size
 
 
-def draw_black_header(frame, badge_text, hook_title, vid_y, font="anton"):
+def draw_black_header(frame, badge_text, hook_title, vid_y, font="anton",
+                      settings=None):
     """Badge + title in the black band above the scene. Returns the
-    (badge_size, title_size) actually used, for QC/tests."""
+    (badge_size, title_size) actually used, for QC/tests (0 = off).
+    All look values come from reel settings; defaults reproduce the
+    locked format exactly."""
+    st = settings or resolve_reel_settings()
     draw = ImageDraw.Draw(frame)
-    font_badge = resolve_font("bahnschrift", BADGE_SIZE)
-    badge_str = badge_text or "@echoes.unsealed"
-    bw = draw.textlength(badge_str, font=font_badge)
+    badge_str = badge_text or st["badge_text"]
+    show_badge = bool(st["badge_on"] and badge_str)
+    show_title = bool(st["title_on"] and hook_title)
+    if show_title:
+        if st["title_size"]:
+            title_size = st["title_size"]
+            font_title = resolve_font(font, title_size)
+            lines = _wrap_text(draw, hook_title.upper(), font_title,
+                               TITLE_MAX_W)[:3]
+        else:
+            font_title, lines, title_size = fit_title(draw, hook_title, font)
+    else:
+        font_title, lines, title_size = None, [], 0
+    badge_size = st["badge_size"] if show_badge else 0
+    line_h = int(title_size * 1.12) if show_title else 0
+    header_h = (badge_size + 18 if show_badge else 0) + line_h * len(lines)
     # Sit the header just above the scene, like the format reference.
-    font_title, lines, title_size = fit_title(draw, hook_title, font)
-    line_h = int(title_size * 1.12)
-    header_h = BADGE_SIZE + 18 + line_h * len(lines)
     y = max(40, vid_y - header_h - 36)
-    draw.text(((REEL_W - bw) / 2, y), badge_str, font=font_badge,
-              fill=BADGE_COLOUR)
-    y += BADGE_SIZE + 18
+    if show_badge:
+        font_badge = resolve_font("bahnschrift", badge_size)
+        bw = draw.textlength(badge_str, font=font_badge)
+        draw.text(((REEL_W - bw) / 2, y), badge_str, font=font_badge,
+                  fill=st["badge_colour"])
+        y += badge_size + 18
     for line in lines:
         tw = draw.textlength(line, font=font_title)
         draw.text(((REEL_W - tw) / 2, y), line, font=font_title,
-                  fill="#FFFFFF")
+                  fill=st["title_colour"])
         y += line_h
-    return BADGE_SIZE, title_size
+    return badge_size, title_size
 
 
-def black_scene_box(base_img, prog, scene_index=0, W=REEL_W, H=REEL_H):
+def black_scene_box(base_img, prog, scene_index=0, W=REEL_W, H=REEL_H,
+                    settings=None):
     """Scene size/position for black mode with gentle camera motion.
 
     The whole 16:9 scene stays uncropped: motion is a slow zoom between
@@ -115,8 +264,15 @@ def black_scene_box(base_img, prog, scene_index=0, W=REEL_W, H=REEL_H):
     vid_w, vid_h = W, int(W * aspect)
     if vid_h > H:
         vid_h, vid_w = H, int(H / aspect)
-    ease = 0.5 - 0.5 * math.cos(min(max(prog, 0.0), 1.0) * math.pi)
-    zoom = 0.93 + 0.07 * ease if scene_index % 2 == 0 else 1.0 - 0.07 * ease
+    st = settings or resolve_reel_settings()
+    if not st["motion_on"]:
+        zoom = 1.0
+    else:
+        p = min(max(prog * st["motion_speed"], 0.0), 1.0)
+        ease = 0.5 - 0.5 * math.cos(p * math.pi)
+        amount = st["motion_zoom"]
+        zoom = (1.0 - amount + amount * ease if scene_index % 2 == 0
+                else 1.0 - amount * ease)
     w, h = max(2, int(vid_w * zoom)), max(2, int(vid_h * zoom))
     return w, h, (W - w) // 2, (H - h) // 2
 
@@ -143,36 +299,49 @@ def reel_image_panel(base_img, zone=REEL_IMAGE_ZONE):
 
 
 def render_reel_frame(base_img, title="", caption_words=None, active=-1,
-                      font="anton", panel=None):
+                      font="anton", panel=None, settings=None,
+                      badge_text=None):
     """One 1080x1920 reel frame: title top, image middle, caption bottom.
 
     ``caption_words`` is the on-screen phrase; ``active`` indexes the live
     spoken word (yellow), -1 for none. ``panel`` lets the caller cache
     reel_image_panel() per scene image instead of blurring every frame.
     """
-    frame = Image.new("RGB", (REEL_W, REEL_H), REEL_BG)
+    st = settings or resolve_reel_settings()
+    bg = _hex_rgb(st["background_colour"]) if st["background_colour"] else REEL_BG
+    frame = Image.new("RGB", (REEL_W, REEL_H), bg)
     frame.paste(panel if panel is not None else reel_image_panel(base_img),
                 (REEL_IMAGE_ZONE[0], REEL_IMAGE_ZONE[1]))
     draw = ImageDraw.Draw(frame)
-    if title:
-        font_title = resolve_font(font, 72)
+    # Badge in reel mode only when a badge text was explicitly given
+    # (the default reel layout has no badge; black mode always has one).
+    if st["badge_on"] and badge_text:
+        font_badge = resolve_font("bahnschrift", st["badge_size"])
+        bw = draw.textlength(badge_text, font=font_badge)
+        draw.text(((REEL_W - bw) / 2, 28), badge_text, font=font_badge,
+                  fill=st["badge_colour"])
+    if title and st["title_on"]:
+        title_size = st["title_size"] or 72
+        font_title = resolve_font(font, title_size)
         lines = _wrap_text(draw, title.upper(), font_title, REEL_W - 120)[:3]
-        line_h = 84
+        line_h = int(title_size * 84 / 72)
         y = REEL_TITLE_ZONE[1] + (REEL_TITLE_ZONE[3] - REEL_TITLE_ZONE[1]
                                   - line_h * len(lines)) // 2
         for line in lines:
             tw = draw.textlength(line, font=font_title)
             draw.text(((REEL_W - tw) / 2, y), line, font=font_title,
-                      fill="#FFFFFF", stroke_width=2, stroke_fill="#000000")
+                      fill=st["title_colour"], stroke_width=2,
+                      stroke_fill="#000000")
             y += line_h
     if caption_words:
-        font_cap = resolve_font(font, 64)
+        cap_size = st["caption_size"] or 64
+        font_cap = resolve_font(font, cap_size)
         widths = [draw.textlength(wd + " ", font=font_cap)
                   for wd in caption_words]
         # Shrink-to-fit a long phrase instead of clipping the edges.
         total = sum(widths)
         if total > REEL_W - 80:
-            font_cap = resolve_font(font, max(36, int(64 * (REEL_W - 80) / total)))
+            font_cap = resolve_font(font, max(36, int(cap_size * (REEL_W - 80) / total)))
             widths = [draw.textlength(wd + " ", font=font_cap)
                       for wd in caption_words]
             total = sum(widths)
@@ -180,7 +349,8 @@ def render_reel_frame(base_img, title="", caption_words=None, active=-1,
         y = REEL_CAPTION_ZONE[1] + (REEL_CAPTION_ZONE[3]
                                     - REEL_CAPTION_ZONE[1] - 80) // 2
         for j, wd in enumerate(caption_words):
-            colour = "#FFD02A" if j == active else "#FFFFFF"
+            colour = ((st["caption_active_colour"] or "#FFD02A")
+                      if j == active else st["caption_colour"])
             draw.text((x, y), wd, font=font_cap, fill=colour,
                       stroke_width=3, stroke_fill="#000000")
             x += widths[j]
@@ -221,8 +391,13 @@ def load_shot_composition(project_dir):
     return comp_map
 
 
-def build_short_video(slug, start_t=0.0, duration=15.0, short_name="short_9x16", font="anton", style="minimal", mode="black", hook_title=None, badge_text=None, fps=30):
+def build_short_video(slug, start_t=0.0, duration=15.0, short_name="short_9x16", font="anton", style="minimal", mode="black", hook_title=None, badge_text=None, fps=30, reel_settings=None):
     project_dir = resolve_project_dir(slug)
+    # Reel format settings: defaults <- style.json "reel" <- caller.
+    settings = resolve_reel_settings(reel_settings, project_dir)
+    if badge_text:
+        settings["badge_text"] = badge_text
+        settings["_explicit"].add("badge_text")
     if not os.path.exists(project_dir):
         sys.exit(f"[ERROR] Project '{slug}' not found.")
 
@@ -375,7 +550,11 @@ def build_short_video(slug, start_t=0.0, duration=15.0, short_name="short_9x16",
         scenes = [{"t0": 0.0, "t1": duration, "is_card": False, "img_path": fallback_p, "space": "center", "cam_move": "", "text": ""}]
 
     # 3. Setup Caption Engine
-    caption_engine = CaptionEngine(words_path, font_name=font, style=style, font_size=58, W=1080, H=1920)
+    caption_engine = CaptionEngine(words_path, font_name=font, style=style,
+                                   font_size=settings["caption_size"] or 58,
+                                   W=1080, H=1920,
+                                   caption_colour=settings["caption_colour"],
+                                   active_colour=settings["caption_active_colour"])
     font_card = resolve_font(font, 84)
 
     # 4. Render 9:16 Frames
@@ -453,12 +632,17 @@ def build_short_video(slug, start_t=0.0, duration=15.0, short_name="short_9x16",
             frame = render_reel_frame(
                 base_img, title=hook_title or "",
                 caption_words=chunk_words, active=active_idx, font=font,
-                panel=reel_panel_cache[panel_key])
+                panel=reel_panel_cache[panel_key], settings=settings,
+                badge_text=(settings["badge_text"]
+                            if "badge_text" in settings["_explicit"]
+                            else None))
         elif mode == "black":
             # -------------------------------------------------------------
             # EXACT ASPECT RATIO PRESERVED ON BLACK BACKGROUND (Zero cropping / cutting)
             # -------------------------------------------------------------
-            frame = Image.new("RGB", (W, H), (0, 0, 0))
+            bg = (_hex_rgb(settings["background_colour"])
+                  if settings["background_colour"] else (0, 0, 0))
+            frame = Image.new("RGB", (W, H), bg)
 
             # Whole scene, never cropped, with a slow zoom (93%<->100%
             # of fit size) so the frame is never static.
@@ -466,7 +650,7 @@ def build_short_video(slug, start_t=0.0, duration=15.0, short_name="short_9x16",
             sc_prog = min(max((t - active_sc["t0"]) / sc_dur, 0.0), 1.0)
             scene_index = scenes.index(active_sc) if active_sc in scenes else 0
             vid_w, vid_h, vid_x, vid_y = black_scene_box(
-                base_img, sc_prog, scene_index, W, H)
+                base_img, sc_prog, scene_index, W, H, settings=settings)
 
             # Scale exact frame untouched (Zero horizontal or vertical crop)
             scaled_frame = base_img.resize((vid_w, vid_h), Image.Resampling.LANCZOS)
@@ -502,9 +686,13 @@ def build_short_video(slug, start_t=0.0, duration=15.0, short_name="short_9x16",
             # Paste image into black canvas
             frame.paste(scaled_frame, (vid_x, vid_y))
 
-            # 23 Dec format lock: blue badge ~48px, big auto-fit title.
-            if hook_title and vid_y > 60:
-                draw_black_header(frame, badge_text, hook_title, vid_y, font)
+            # Header from reel settings (defaults = locked format).
+            show_header = ((settings["title_on"] and hook_title)
+                           or (settings["badge_on"]
+                               and "badge_text" in settings["_explicit"]))
+            if show_header and vid_y > 60:
+                draw_black_header(frame, settings["badge_text"], hook_title,
+                                  vid_y, font, settings=settings)
 
             # Captions on pure black bottom canvas (Zero overlap with art)
             cap_y = min(H - 180, vid_y + vid_h + max((H - (vid_y + vid_h)) // 3, 20))
@@ -617,7 +805,8 @@ def build_short_video(slug, start_t=0.0, duration=15.0, short_name="short_9x16",
 
 def main():
     if len(sys.argv) < 2:
-        print("Usage: python scripts/shorts_builder.py <slug> [--start 0.0] [--duration 15.0] [--name short_hook] [--font anton] [--style minimal]")
+        print("Usage: python scripts/shorts_builder.py <slug> [--start 0.0] [--duration 15.0] [--name short_hook] [--font anton] [--style minimal] [--mode black|reel] [--title \"...\"]")
+        print(REEL_FLAG_HELP)
         sys.exit(1)
 
     slug = sys.argv[1].lower()
@@ -650,7 +839,7 @@ def main():
     if "--badge" in sys.argv:
         badge_text = sys.argv[sys.argv.index("--badge") + 1]
 
-    out = build_short_video(slug, start_t=start_t, duration=duration, short_name=name, font=font, style=style, mode=mode, hook_title=hook_title, badge_text=badge_text)
+    out = build_short_video(slug, start_t=start_t, duration=duration, short_name=name, font=font, style=style, mode=mode, hook_title=hook_title, badge_text=badge_text, reel_settings=parse_reel_flags(sys.argv))
     try:
         subprocess.run(["cmd", "/c", "start", "", out])
     except Exception:

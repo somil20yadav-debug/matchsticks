@@ -54,12 +54,17 @@ def resolve_font(font_name, size):
 
 
 class CaptionEngine:
-    def __init__(self, words_tsv_path, font_name="anton", style="minimal", font_size=52, W=1920, H=1080):
+    def __init__(self, words_tsv_path, font_name="anton", style="minimal", font_size=52, W=1920, H=1080,
+                 caption_colour="#FFFFFF", active_colour=None):
+        # Colours are settings, not a fixed look. Defaults reproduce the
+        # locked format: white words, live word yellow (per style).
         self.W = W
         self.H = H
         self.font_size = font_size
         self.font_name = font_name.lower()
         self.style = style.lower()  # 'minimal', 'pill', 'glow', 'classic'
+        self.caption_colour = caption_colour
+        self.active_colour = active_colour
 
         self.font_active_size = int(font_size * 1.14)
         self.font = resolve_font(self.font_name, self.font_size)
@@ -219,7 +224,7 @@ class CaptionEngine:
 
             cur_x = start_x
             for rw in rendered_words:
-                col = "#FFD02A" if rw["is_active"] else ("#00F0FF" if rw["is_num"] else "#FFFFFF")
+                col = (self.active_colour or "#FFD02A") if rw["is_active"] else ("#00F0FF" if rw["is_num"] else self.caption_colour)
                 y_offset = (cy - max_h // 2) - (2 if rw["is_active"] else 0)
 
                 draw.text((cur_x, y_offset), rw["text"], font=rw["font"], fill=col)
@@ -246,7 +251,7 @@ class CaptionEngine:
 
             cur_x = start_x
             for rw in rendered_words:
-                col = "#FFD02A" if rw["is_active"] else ("#00F0FF" if rw["is_num"] else "#FFFFFF")
+                col = (self.active_colour or "#FFD02A") if rw["is_active"] else ("#00F0FF" if rw["is_num"] else self.caption_colour)
                 y_offset = (cy - max_h // 2) - (3 if rw["is_active"] else 0)
 
                 draw.text((cur_x, y_offset), rw["text"], font=rw["font"], fill=col, stroke_width=2, stroke_fill=(20, 20, 20, 220))
@@ -269,7 +274,7 @@ class CaptionEngine:
             # Main Crisp Text Pass
             cur_x = start_x
             for rw in rendered_words:
-                col = "#FFD200" if rw["is_active"] else "#FFFFFF"
+                col = (self.active_colour or "#FFD200") if rw["is_active"] else self.caption_colour
                 y_offset = (cy - max_h // 2) - (4 if rw["is_active"] else 0)
                 draw.text((cur_x, y_offset), rw["text"], font=rw["font"], fill=col, stroke_width=3, stroke_fill="black")
                 cur_x += rw["adv_w"] + space_w

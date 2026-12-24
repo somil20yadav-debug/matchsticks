@@ -39,6 +39,13 @@ def print_menu():
     short <slug>           vertical Short render
     reel <slug> --title "…"  reel layout v2: title top, image middle,
                                live caption bottom (1080x1920)
+                               format is yours: --badge "@you" --badge-size 48
+                               --badge-colour "#58a6ff" --no-badge --title-size 72
+                               --title-colour "#fff" --no-title --caption-size 58
+                               --caption-colour "#fff" --caption-active-colour "#FFD02A"
+                               --no-motion --motion-zoom 0.07 --motion-speed 1.0
+                               --background "#000000" --mode reel|black
+                               (or per project in style.json under "reel")
     card title --text "…" [--subtitle "…"] [--vertical] [--out card.mp4]
                            optional HyperFrames title/hero/post-credit card (5-10s)
     card counter --label YEAR --from 1 --to 15 [--caption "…"] [--out card.mp4]
@@ -165,7 +172,9 @@ def main(argv=None):
             slug, start_t=float(_opt(rest, "--start", 0.0)),
             duration=float(_opt(rest, "--duration", 0) or 0) or None,
             short_name=_opt(rest, "--name", f"{slug}_reel_9x16"),
-            mode="reel", hook_title=_opt(rest, "--title")))
+            mode=_opt(rest, "--mode", "reel"),
+            hook_title=_opt(rest, "--title"),
+            reel_settings=shorts_builder.parse_reel_flags(rest)))
     elif action in ("render", "short"):
         scenes = project_tools.read_scenes(project_dir)
         preset = "short" if action == "short" else _opt(rest, "--preset", "long")

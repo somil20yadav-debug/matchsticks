@@ -4,7 +4,7 @@
 Created & developed by [Somil Yadav](https://github.com/somil20yadav-debug).
 
 ![Version](https://img.shields.io/badge/version-1.3.0-blue)
-![Tests](https://img.shields.io/badge/tests-35%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-54%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Licence](https://img.shields.io/badge/licence-MIT-green)
 
@@ -144,6 +144,36 @@ report all warn loudly that sync can drift from the voice.
 | `report <slug>` | report file back for A10 |
 | `style <slug> --font … --caption … --camera …` | lock your own style |
 
+## Reel format settings — make it yours
+
+The reel look is not one fixed format. Badge, title, captions, motion
+and background are all settings; the defaults are the format shown in
+the demo above, so with nothing changed the output is exactly that.
+Change any of it per render with flags, or per project in `style.json`
+under `"reel"` (flags win over `style.json`):
+
+| Setting | Flag | `style.json` key | Default |
+|---|---|---|---|
+| Badge text | `--badge "@you"` | `badge_text` | `@echoes.unsealed` |
+| Badge size / colour / off | `--badge-size 48` `--badge-colour "#58a6ff"` `--no-badge` | `badge_size` `badge_colour` `badge_on` | 48px, blue, on |
+| Title size | `--title-size 72` | `title_size` | auto-fit (biggest that fits) |
+| Title colour / off | `--title-colour "#ffffff"` `--no-title` | `title_colour` `title_on` | white, on |
+| Caption size | `--caption-size 58` | `caption_size` | 58 (black) / 64 (reel) |
+| Caption colours | `--caption-colour "#ffffff"` `--caption-active-colour "#FFD02A"` | `caption_colour` `caption_active_colour` | white, live word yellow |
+| Motion | `--no-motion` `--motion-zoom 0.07` `--motion-speed 1.0` | `motion_on` `motion_zoom` `motion_speed` | gentle zoom, never crops |
+| Background | `--background "#000000"` | `background_colour` | black / dark reel background |
+
+```bash
+# Your own badge, no title, static scene, dark blue background
+python matchsticks.py reel my-video --title "Hook" --badge "@you" \
+    --badge-colour "#FFD02A" --no-title --no-motion --background "#0a1128"
+
+# Same look every time: put it in the project's style.json
+# {"reel": {"badge_text": "@you", "badge_colour": "#FFD02A",
+#           "motion_on": false, "background_colour": "#0a1128"}}
+python matchsticks.py reel my-video --title "Hook" --mode black
+```
+
 ## Audio
 
 BGM is generated from each scene's mood (horror/mystery/triumph/calm/tension),
@@ -195,7 +225,7 @@ error; a wrong video is never made silently. After rendering,
 `matchsticks_report.json` comes back for A10 to read.
 Example: [examples/demo/pack.json](examples/demo/pack.json).
 
-## Tests — 35 passing
+## Tests — 54 passing
 
 ```bash
 python -m unittest discover -s tests -v
