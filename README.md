@@ -138,6 +138,7 @@ report all warn loudly that sync can drift from the voice.
 | `qc <slug>` | quality check — black frames, empty scenes, timing |
 | `render <slug> [--preset long\|short] [--draft] [--fast]` | MP4 render |
 | `reel <slug> --title "…"` | reel layout v2 (1080×1920): title top, blur-fit image middle, live caption bottom |
+| `manga <slug> --title "…" [--part 4]` | manga reel (1080×1920): cream comic pages, wide+tall rectangle panels (never square), one panel pops large at a time, live caption bottom — see [docs/MANGA-REEL.md](docs/MANGA-REEL.md) |
 | `card title --text "…" [--subtitle "…"] [--vertical]` | optional HyperFrames title/hero/post-credit card (5–10s) |
 | `card counter --label YEAR --from 1 --to 15` | optional HyperFrames corner counter (year/money/day) |
 | `upload <slug>` | title/description/chapters/SRT pack |
@@ -173,6 +174,31 @@ python matchsticks.py reel my-video --title "Hook" --badge "@you" \
 #           "motion_on": false, "background_colour": "#0a1128"}}
 python matchsticks.py reel my-video --title "Hook" --mode black
 ```
+
+## Manga reel mode
+
+Comic-page reels: portrait cream pages mixing wide and tall rectangle
+panels (never square — squares clip at the frame edge), the title band on
+the first page only, one panel popping large at a time over the dimmed
+page, live caption along the bottom, and quiet premium audio: your own
+licensed BGM ducked under the voice, optional light rain, soft whoosh
+only. Matchsticks ships no music — bring your own track and credit it
+wherever its licence requires.
+
+```bash
+# my-story/ holds frames/scene-01.webp…, lines.txt, lines/line01.mp3…
+python matchsticks.py manga my-story --title "THREAD" --part 4 \
+    --bgm heartbreaking.mp3 --rain rain.ogg --shimmer-at 3,7
+```
+
+Like the reel format, every part of the manga format is a setting —
+page colour, margin/gutter, panel border, header and end band on/off and
+text, caption colours/size, pop speed, BGM/rain/whoosh levels, encode
+quality — changeable per render with flags or per project in `style.json`
+under `"manga"`. There is no preset format — you set your own; the
+built-in values are only neutral starting points. Full guide and
+setting list:
+[docs/MANGA-REEL.md](docs/MANGA-REEL.md).
 
 ## Audio
 

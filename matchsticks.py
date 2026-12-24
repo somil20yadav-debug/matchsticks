@@ -46,6 +46,14 @@ def print_menu():
                                --no-motion --motion-zoom 0.07 --motion-speed 1.0
                                --background "#000000" --mode reel|black
                                (or per project in style.json under "reel")
+    manga <slug|folder> --title "…" [--part 4] [--bgm track.mp3]
+                               manga reel: cream comic pages, wide+tall
+                               rectangle panels (never square), one panel
+                               pops large at a time, live caption bottom
+                               (1080x1920; docs/MANGA-REEL.md)
+                               --rain rain.ogg --shimmer-at 3,7 --crf 15
+                               --no-caption --no-tbc --out reel.mp4
+                               (or per project in style.json under "manga")
     card title --text "…" [--subtitle "…"] [--vertical] [--out card.mp4]
                            optional HyperFrames title/hero/post-credit card (5-10s)
     card counter --label YEAR --from 1 --to 15 [--caption "…"] [--out card.mp4]
@@ -175,6 +183,13 @@ def main(argv=None):
             mode=_opt(rest, "--mode", "reel"),
             hook_title=_opt(rest, "--title"),
             reel_settings=shorts_builder.parse_reel_flags(rest)))
+    elif action == "manga":
+        import manga_reel
+        overrides, extras = manga_reel.parse_manga_flags(rest)
+        print(json.dumps(manga_reel.build_manga_reel(
+            project_dir, settings=overrides, bgm=extras["bgm"],
+            rain=extras["rain"], shimmer_at=extras["shimmer_at"],
+            out=extras["out"]), indent=2, default=str))
     elif action in ("render", "short"):
         scenes = project_tools.read_scenes(project_dir)
         preset = "short" if action == "short" else _opt(rest, "--preset", "long")
