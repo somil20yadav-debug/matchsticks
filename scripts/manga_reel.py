@@ -83,6 +83,13 @@ DEFAULT_MANGA_SETTINGS = {
     "caption_size": 64,
     "caption_colour": "#FFFFFF",
     "caption_active_colour": "#FFD02A",
+    "accent_colour": "#C8141E",  # accent lines under title/caption/header
+    "title_every_frame": True,   # False = title only while first page shows
+    "scene_focus": {},           # {scene_no: [cx, cy]} or [cx, cy, zoom]
+    "scene_captions": {},        # {scene_no: "your panel caption text"}
+    "scene_hold": {},            # {scene_no: extra seconds the panel holds}
+    "hook_teaser_scene": None,   # scene_no flashed first; None = no teaser
+    "hook_teaser_seconds": 1.2,  # teaser length, only if a scene is set
     "pop_speed": 1.0,            # panel pop/zoom speed multiplier
     "crf": 15,
     "preset": "slow",
@@ -98,13 +105,56 @@ DEFAULT_MANGA_SETTINGS = {
     "shimmer_gain_db": -33.0,
 }
 _BOOL_KEYS = ("header_on", "panel_captions_on", "to_be_continued",
-              "caption_on", "whoosh_on")
+              "caption_on", "whoosh_on", "title_every_frame")
 _INT_KEYS = ("margin", "gutter", "panel_border", "caption_size", "crf")
 _FLOAT_KEYS = ("pop_speed", "voice_tempo", "pause", "bgm_gain_db",
                "bgm_duck_db", "rain_gain_db", "whoosh_gain_db",
-               "shimmer_gain_db")
+               "shimmer_gain_db", "hook_teaser_seconds")
 _COLOUR_KEYS = ("page_colour", "panel_border_colour", "caption_colour",
-                "caption_active_colour")
+                "caption_active_colour", "accent_colour")
+_DICT_KEYS = ("scene_focus", "scene_captions", "scene_hold")
+
+
+def _scene_no(key, raw):
+    try:
+        scene = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"manga setting {key}: scene number must be a "
+                         f"whole number, got {raw!r}")
+    if scene < 1:
+        raise ValueError(f"manga setting {key}: scene numbers start at 1, "
+                         f"got {scene}")
+    return str(scene)
+
+
+def _coerce_dict(key, value):
+    if not isinstance(value, dict):
+        raise ValueError(f"manga setting {key} must be an object keyed by "
+                         f"scene number, got {value!r}")
+    out = {}
+    for raw_scene, item in value.items():
+        scene = _scene_no(key, raw_scene)
+        if key == "scene_focus":
+            parts = [float(p) for p in item]
+            if len(parts) not in (2, 3):
+                raise ValueError(f"manga setting scene_focus[{scene}] must "
+                                 f"be [cx, cy] or [cx, cy, zoom], got {item!r}")
+            if not all(0.0 <= p <= 1.0 for p in parts[:2]):
+                raise ValueError(f"manga setting scene_focus[{scene}]: cx and "
+                                 f"cy must be between 0 and 1, got {item!r}")
+            if len(parts) == 3 and not 0.2 <= parts[2] <= 3.0:
+                raise ValueError(f"manga setting scene_focus[{scene}]: zoom "
+                                 f"must be between 0.2 and 3, got {parts[2]}")
+            out[scene] = parts
+        elif key == "scene_hold":
+            seconds = float(item)
+            if seconds < 0:
+                raise ValueError(f"manga setting scene_hold[{scene}] must be "
+                                 f"0 or more seconds, got {seconds}")
+            out[scene] = seconds
+        else:                                   # scene_captions
+            out[scene] = str(item)
+    return out
 
 
 def _coerce(key, value):
@@ -119,12 +169,18 @@ def _coerce(key, value):
         if value < 0 or (key != "gutter" and value == 0):
             raise ValueError(f"manga setting {key} must be positive, got {value}")
         return value
+    if key in _DICT_KEYS:
+        return _coerce_dict(key, value)
+    if key == "hook_teaser_scene":
+        return int(_scene_no(key, value))
     if key in _FLOAT_KEYS:
         value = float(value)
         if key == "pop_speed" and value <= 0:
             raise ValueError("manga setting pop_speed must be positive")
         if key == "bgm_duck_db" and value < 0:
             raise ValueError("manga setting bgm_duck_db must be 0 or more")
+        if key == "hook_teaser_seconds" and value <= 0:
+            raise ValueError("manga setting hook_teaser_seconds must be positive")
         return value
     if key in _COLOUR_KEYS:
         value = str(value).strip()
@@ -167,6 +223,12 @@ per render with flags, or per project in style.json under "manga"):
   --no-tbc                hide end band     --tbc-text "TO BE CONTINUED"
   --no-caption            --caption-size 64
   --caption-colour "#FFFFFF"  --caption-active-colour "#FFD02A"
+  --accent-colour "#D4AF37"   accent line colour (title/caption/header)
+  --title-first-page-only     title only while the first page shows
+  --focus "11:0.5,0.4,0.8;15:0.5,0.35"  per-scene crop focus cx,cy[,zoom]
+  --hold "11:1.5,15:2"       extra seconds a reaction panel holds
+  --hook-teaser-scene 11      flash that scene first (hook), off if unset
+  --hook-teaser-seconds 1.2   teaser length
   --pop-speed 1.0         panel pop/zoom speed
   --bgm track.mp3         your licensed BGM (ducked under voice)
   --bgm-volume -24.5      BGM level dB      --bgm-duck 8.5   duck depth dB
@@ -192,6 +254,10 @@ def parse_manga_flags(argv):
         "caption_colour": opt("--caption-colour", "--caption-color"),
         "caption_active_colour": opt("--caption-active-colour",
                                      "--caption-active-color"),
+        "accent_colour": opt("--accent-colour", "--accent-color"),
+        "hook_teaser_scene": opt("--hook-teaser-scene", "--hook-flash-scene"),
+        "hook_teaser_seconds": opt("--hook-teaser-seconds",
+                                   "--hook-flash-seconds"),
         "pop_speed": opt("--pop-speed"),
         "bgm_gain_db": opt("--bgm-volume"), "bgm_duck_db": opt("--bgm-duck"),
         "rain_gain_db": opt("--rain-volume"),
@@ -207,6 +273,21 @@ def parse_manga_flags(argv):
                       ("--no-whoosh", "whoosh_on")):
         if flag in argv:
             overrides[key] = False
+    if "--title-first-page-only" in argv:
+        overrides["title_every_frame"] = False
+    if "--title-every-frame" in argv:
+        overrides["title_every_frame"] = True
+    focus = opt("--focus")
+    if focus:
+        overrides["scene_focus"] = {
+            part.split(":", 1)[0].strip():
+                [float(p) for p in part.split(":", 1)[1].split(",")]
+            for part in focus.split(";") if part.strip()}
+    hold = opt("--hold")
+    if hold:
+        overrides["scene_hold"] = {
+            part.split(":", 1)[0].strip(): float(part.split(":", 1)[1])
+            for part in hold.split(",") if part.strip()}
     shimmer = opt("--shimmer-at")
     extras = {
         "bgm": opt("--bgm"), "rain": opt("--rain"), "out": opt("--out"),
@@ -233,14 +314,37 @@ def parse_lines(text):
     return out
 
 
+_DANGLING = {"you", "the", "a", "an", "and", "but", "or", "to", "of",
+             "is", "it", "i", "he", "she", "we", "they", "my", "your"}
+
+
 def panel_caption(spoken, max_chars=30):
-    """Short in-panel caption: the punchy core of the line, uppercased."""
+    """Short in-panel caption: whole sentences only, never a cut fragment.
+
+    "You are not weak, boy. You are early." captions as
+    "YOU ARE NOT WEAK, BOY." -- the first complete sentence -- never
+    "...BOY. YOU." with the next sentence sliced off mid-thought. A first
+    sentence longer than the box is cut at a clause/word boundary, drops
+    dangling short words, and ends with an ellipsis so the cut is honest.
+    """
     text = spoken.replace("...", " ").replace("—", " ").strip(' "')
-    text = re.sub(r"\s+", " ", text)
-    if len(text) > max_chars:
-        cut = text[:max_chars].rsplit(" ", 1)[0]
-        text = cut if len(cut) >= 10 else text[:max_chars]
-    return text.upper().rstrip(",;:") + ("." if not text.endswith((".", "!", "?")) else "")
+    text = re.sub(r"\s+", " ", text).strip()
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
+    picked = ""
+    for sentence in sentences:
+        candidate = f"{picked} {sentence}".strip()
+        if len(candidate) <= max_chars:
+            picked = candidate
+        else:
+            break
+    if picked:
+        return picked.upper()
+    first = sentences[0] if sentences else text
+    cut = first[:max_chars].rsplit(" ", 1)[0].rstrip(",;:")
+    words = cut.split()
+    while len(words) > 2 and words[-1].lower().strip(",;:") in _DANGLING:
+        words.pop()
+    return " ".join(words).upper().rstrip(",;:") + "…"
 
 
 def word_timings(spoken, start, end):
@@ -355,14 +459,51 @@ def _font(path, size):
     return ImageFont.truetype(path, size)
 
 
-def _fill(img, w, h, cx=0.5, cy=0.45):
-    """Centre-crop fill: scene covers the panel, face stays in frame."""
+def _fill(img, w, h, cx=0.5, cy=0.45, zoom=1.0):
+    """Crop fill around a focus point (cx, cy as 0..1 of the scene).
+
+    zoom=1 covers the panel. zoom>1 crops tighter around the focus.
+    zoom<1 pulls back so a head that filled the frame fits again: the
+    scene shrinks over a blurred, darkened copy of itself, so the panel
+    stays full with no hard letterbox bars.
+    """
     scale = max(w / img.width, h / img.height)
     nw, nh = int(img.width * scale + 0.5), int(img.height * scale + 0.5)
     resized = img.resize((nw, nh), Image.LANCZOS)
     x = int(min(max(cx * nw - w / 2, 0), nw - w))
     y = int(min(max(cy * nh - h / 2, 0), nh - h))
-    return resized.crop((x, y, x + w, y + h))
+    filled = resized.crop((x, y, x + w, y + h))
+    if zoom == 1.0:
+        return filled
+    if zoom > 1.0:
+        cw, ch = max(1, int(w / zoom)), max(1, int(h / zoom))
+        fx = int(min(max(cx * nw - cw / 2, 0), nw - cw))
+        fy = int(min(max(cy * nh - ch / 2, 0), nh - ch))
+        return resized.crop((fx, fy, fx + cw, fy + ch)).resize((w, h),
+                                                                 Image.LANCZOS)
+    # Pull back gradually: zoom=1 is the fill crop, zoom=0 would fit the
+    # whole scene inside the panel. In between, the scene shrinks toward
+    # fit size over a blurred backdrop, cropped around the focus point
+    # wherever it still overflows -- no distortion, no tiny strip.
+    backdrop = ImageEnhance.Brightness(filled).enhance(0.55).filter(
+        ImageFilter.GaussianBlur(18))
+    fit_scale = min(w / img.width, h / img.height)
+    pull_scale = fit_scale + (scale - fit_scale) * zoom
+    sw, sh = max(1, int(img.width * pull_scale)), max(1, int(img.height * pull_scale))
+    scaled = img.resize((sw, sh), Image.LANCZOS)
+    if sw >= w and sh >= h:
+        fx = int(min(max(cx * sw - w / 2, 0), sw - w))
+        fy = int(min(max(cy * sh - h / 2, 0), sh - h))
+        return scaled.crop((fx, fy, fx + w, fy + h))
+    px = int(min(max(cx * w - sw / 2, 0), max(0, w - sw)))
+    py = int(min(max(cy * h - sh / 2, 0), max(0, h - sh)))
+    if sw > w or sh > h:               # overflow on one side: crop that side
+        fx = int(min(max(cx * sw - w / 2, 0), max(0, sw - w)))
+        fy = int(min(max(cy * sh - h / 2, 0), max(0, sh - h)))
+        scaled = scaled.crop((fx, fy, fx + min(sw, w), fy + min(sh, h)))
+        px, py = (w - scaled.width) // 2, (h - scaled.height) // 2
+    backdrop.paste(scaled, (px, py))
+    return backdrop
 
 
 def _draw_panel_caption(page, box, text):
@@ -395,21 +536,32 @@ def compose_pages(scene_images, lines, plan, title, part_label,
         if page_no == 0 and settings["header_on"]:
             draw.rectangle([margin, 36, margin + page_w, 226], fill=BLACK)
             draw.text((margin + 38, 78), title, font=_font(BOLD, 92), fill=WHITE)
-            draw.rectangle([margin + 42, 188, margin + 430, 196], fill=RED)
+            draw.rectangle([margin + 42, 188, margin + 430, 196],
+                           fill=_hex(settings["accent_colour"]))
             if part_label:
                 font = _font(BOLD, 56)
                 draw.text((margin + page_w - 38 - draw.textlength(part_label, font=font), 98),
                           part_label, font=font, fill=WHITE)
         for scene_idx, box in page_plan:
             x, y, w, h = box
-            page.paste(_fill(scene_images[scene_idx], w, h), (x, y))
+            focus = settings["scene_focus"].get(str(scene_idx + 1))
+            if focus:
+                cx, cy = focus[0], focus[1]
+                zoom = focus[2] if len(focus) > 2 else 1.0
+                page.paste(_fill(scene_images[scene_idx], w, h, cx, cy, zoom),
+                           (x, y))
+            else:
+                page.paste(_fill(scene_images[scene_idx], w, h), (x, y))
             if settings["panel_border"] > 0:
                 ImageDraw.Draw(page).rectangle(
                     [x, y, x + w - 1, y + h - 1],
                     outline=_hex(settings["panel_border_colour"]),
                     width=settings["panel_border"])
             if panel_captions:
-                _draw_panel_caption(page, box, panel_caption(lines[scene_idx][1]))
+                own = settings["scene_captions"].get(str(scene_idx + 1))
+                _draw_panel_caption(
+                    page, box,
+                    own.upper() if own else panel_caption(lines[scene_idx][1]))
         if to_be_continued and page_no == len(plan) - 1 and len(plan) > 1:
             draw = ImageDraw.Draw(page)
             band_y = H - margin - 446
@@ -418,7 +570,7 @@ def compose_pages(scene_images, lines, plan, title, part_label,
             draw.text(((W - draw.textlength(text, font=font)) / 2, band_y + 132),
                       text, font=font, fill=WHITE)
             draw.rectangle([(W - 420) / 2, band_y + 226, (W + 420) / 2, band_y + 234],
-                           fill=RED)
+                           fill=_hex(settings["accent_colour"]))
         pages.append(page)
     return pages
 
@@ -498,7 +650,8 @@ def build_mix(voice_files, lines, settings, bgm=None, rain=None, shimmer_at=()):
         seg = seg * _envelope(len(seg), 0.008, 0.04)
         segments.append(seg)
         slots.append((t, t + len(seg) / SR))
-        t += len(seg) / SR + line_pause(spoken, settings["pause"])
+        hold = settings.get("scene_hold", {}).get(str(len(slots)), 0.0)
+        t += len(seg) / SR + line_pause(spoken, settings["pause"]) + hold
     duration = t + 1.15                     # TO BE CONTINUED hold
     n = int(duration * SR)
     mix = np.zeros((n, 2), dtype=np.float32)
@@ -657,6 +810,19 @@ def find_project_assets(project_dir):
     return scene_files, lines_path, voice_files
 
 
+def _title_visible(settings, page_no):
+    """Title over the reel: every frame, or only while page one shows."""
+    return bool(settings["title_every_frame"]) or page_no == 0
+
+
+def _teaser_seconds(settings, n_scenes):
+    """Hook teaser length; 0 unless the creator picked a teaser scene."""
+    scene = settings.get("hook_teaser_scene")
+    if not scene or not 1 <= scene <= n_scenes:
+        return 0.0
+    return float(settings["hook_teaser_seconds"])
+
+
 def build_manga_reel(project_dir, settings=None, bgm=None, rain=None,
                      shimmer_at=(), out=None):
     """Render one manga reel. Returns a report dict with the output path,
@@ -699,6 +865,14 @@ def build_manga_reel(project_dir, settings=None, bgm=None, rain=None,
                           settings=settings)
     mix, slots, duration = build_mix(voice_files, lines, settings,
                                      bgm=bgm, rain=rain, shimmer_at=shimmer_at)
+    teaser_s = _teaser_seconds(settings, n)
+    if teaser_s:
+        # Hook first: the chosen strong frame flashes before scene one;
+        # voice, captions and pops all shift by the teaser length.
+        pad = np.zeros((int(teaser_s * SR), 2), dtype=np.float32)
+        mix = np.concatenate([pad, mix])
+        slots = [(s + teaser_s, e + teaser_s) for s, e in slots]
+        duration += teaser_s
 
     out = out or os.path.join(project_dir, "exports",
                               f"{os.path.basename(project_dir)}_manga_9x16.mp4")
@@ -714,7 +888,7 @@ def build_manga_reel(project_dir, settings=None, bgm=None, rain=None,
     sprites = {s: _panel_sprite(pages[scene_page[s]], box)
                for page in plan for s, box in page}
     backgrounds = [_make_bg(p) for p in pages]
-    pop_t = [0.0] + [slots[i][0] - 0.12 for i in range(1, n)]
+    pop_t = [teaser_s] + [slots[i][0] - 0.12 for i in range(1, n)]
     chunks = []
     for i, (_, spoken) in enumerate(lines):
         words = word_timings(spoken, slots[i][0], slots[i][1])
@@ -759,7 +933,25 @@ def build_manga_reel(project_dir, settings=None, bgm=None, rain=None,
                 x += draw.textlength(text, font=f_cap) + 18
             y += 84
 
+    accent = _hex(settings["accent_colour"])
+
     def make_frame(t):
+        if teaser_s and t < teaser_s:
+            # Hook flash: the strong frame pops large with a fast push-in,
+            # then a white blink hands over to scene one.
+            scene = settings["hook_teaser_scene"] - 1
+            frame = backgrounds[scene_page[scene]].copy()
+            sprite = sprites[scene]
+            scale = 0.92 + 0.13 * _ease(t / teaser_s)
+            pw = min(int(sprite.width * scale), W - 100)
+            ph = min(int(sprite.height * scale), 1400)
+            big = sprite.resize((pw, ph), Image.LANCZOS)
+            frame.paste(big, ((W - pw) // 2, CENTER_Y - ph // 2))
+            if t > teaser_s - 0.12:
+                a = (t - (teaser_s - 0.12)) / 0.12
+                frame = Image.blend(frame, Image.new("RGB", (W, H),
+                                                     (255, 255, 255)), a * 0.85)
+            return frame
         scene = 0
         for i in range(n):
             if t >= pop_t[i] - 0.02:
@@ -800,13 +992,15 @@ def build_manga_reel(project_dir, settings=None, bgm=None, rain=None,
             frame = Image.blend(frame, pages[-1], _ease(a))
         if not final_hold:
             draw = ImageDraw.Draw(frame)
-            tw = draw.textlength(title, font=f_title)
-            draw.text(((W - tw) / 2, 34), title, font=f_title, fill=(255, 255, 255),
-                      stroke_width=2, stroke_fill=(0, 0, 0))
-            draw.line([((W - tw) / 2, 132), ((W + tw) / 2, 132)],
-                      fill=(220, 30, 40), width=5)
+            if _title_visible(settings, page_no):
+                tw = draw.textlength(title, font=f_title)
+                draw.text(((W - tw) / 2, 34), title, font=f_title,
+                          fill=(255, 255, 255),
+                          stroke_width=2, stroke_fill=(0, 0, 0))
+                draw.line([((W - tw) / 2, 132), ((W + tw) / 2, 132)],
+                          fill=accent, width=5)
             if settings["caption_on"]:
-                draw.line([(140, 1612), (W - 140, 1612)], fill=(220, 30, 40), width=4)
+                draw.line([(140, 1612), (W - 140, 1612)], fill=accent, width=4)
                 draw_caption(frame, t)
         return frame
 
@@ -832,4 +1026,7 @@ def build_manga_reel(project_dir, settings=None, bgm=None, rain=None,
         raise RuntimeError(f"ffmpeg failed with code {proc.returncode}")
     return {"out": out, "cover": cover_path, "duration": round(duration, 2),
             "scenes": n, "pages": len(pages), "slots": slots,
+            "hook_teaser_scene": settings["hook_teaser_scene"] if teaser_s else None,
+            "hook_teaser_seconds": teaser_s,
+            "scene_hold": settings["scene_hold"],
             "premium_audio": bool(bgm or rain)}

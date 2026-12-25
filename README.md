@@ -4,7 +4,7 @@
 Created & developed by [Somil Yadav](https://github.com/somil20yadav-debug).
 
 ![Version](https://img.shields.io/badge/version-1.3.0-blue)
-![Tests](https://img.shields.io/badge/tests-54%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-82%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Licence](https://img.shields.io/badge/licence-MIT-green)
 
@@ -31,9 +31,9 @@ line again** — it pulls the latest code and reinstalls. Prefer not to
 pipe a script? Clone the repo and run `./install.sh` (or `install.bat`
 on Windows) instead; `install.sh --dry-run` shows every step first.
 
-![Matchsticks menu: every command on one screen](assets/demo.svg)
+![Matchsticks commands: every command on one screen](assets/demo.svg)
 
-*Real output of `python matchsticks.py menu`.*
+*Real output of `python matchsticks.py commands` (advanced).*
 
 ![A real frame from a Matchsticks production render, with live word-by-word captions](assets/demo-frame.svg)
 
@@ -41,17 +41,48 @@ on Windows) instead; `install.sh --dry-run` shows every step first.
 [ECHOES UNSEALED](https://www.youtube.com/@EchoesUnsealedOfficial) —
 scene image, camera move, and the live caption word lit in yellow.*
 
-## Quick start
+## Quick start — the menu
+
+One command installs it (above). After that you write no commands:
+open the menu and choose by number.
 
 ```bash
 cd matchsticks
-.venv/bin/python matchsticks.py doctor   # what is present, what is missing, the fix
-.venv/bin/python matchsticks.py make examples/demo --pack examples/demo/pack.json --mock --draft
+.venv/bin/python matchsticks.py
 ```
 
-On Windows use `.venv\Scripts\python.exe` instead of `.venv/bin/python`.
-The second command is an offline demo render (placeholder image/voice,
-not real narration).
+```text
+MATCHSTICKS - choose by number, no commands to write.
+What do you want to make?
+1. Shorts video
+2. Long video
+3. Manga reel
+> 1
+Which project should I use?
+1. examples/demo
+...
+Choose a format:
+1. Black stage - badge and big title on top, full scene in the middle, live caption below
+2. Clean reel - title on top, blur-fit scene in the middle, live caption below, no badge
+3. Bold caption - black stage with bigger captions and a stronger camera move
+4. Custom - I choose every part myself
+> 1
+How many seconds? (0 = the full video)
+> 37
+```
+
+One question at a time, in English: what to make (Shorts / Long /
+Manga), then the formats inside that choice, then how long (seconds
+for Shorts and Manga, minutes for Long — you decide), then colour,
+title and hook. No format is fixed for you: every format is a
+starting point, and Custom changes any part of it. The menu fills in
+the same settings the advanced flags below use, and renders for real.
+
+On Windows use `.venv\Scripts\python.exe matchsticks.py` instead.
+`python matchsticks.py doctor` checks your setup; the offline demo
+render is `python matchsticks.py make examples/demo --pack
+examples/demo/pack.json --mock --draft` (placeholder image/voice, not
+real narration).
 
 Matchsticks is a local Python video engine: it cuts a script into scene
 beats, places images, adds voiceover, word-by-word caption timing,
@@ -81,7 +112,8 @@ git clone https://github.com/somil20yadav-debug/matchsticks.git
 cd matchsticks
 pip install -r requirements.txt
 python matchsticks.py doctor        # what is present, what is missing, the fix
-python matchsticks.py menu          # all commands in one place
+python matchsticks.py               # the menu: choose by number
+python matchsticks.py commands      # advanced: every command, one screen
 ```
 
 FFmpeg is also required (`winget install Gyan.FFmpeg` / `brew install ffmpeg` /
@@ -124,7 +156,10 @@ step to forget. Without it the engine still runs, but captions fall back
 to scene-timing estimates and `doctor`, `captions`, `qc` and the render
 report all warn loudly that sync can drift from the voice.
 
-## Commands
+## Commands (advanced)
+
+The menu above is the normal way in. These commands and flags are
+for advanced use and scripts; the menu sets the same settings.
 
 | Command | What it does |
 |---|---|
@@ -145,7 +180,7 @@ report all warn loudly that sync can drift from the voice.
 | `report <slug>` | report file back for A10 |
 | `style <slug> --font … --caption … --camera …` | lock your own style |
 
-## Reel format settings — make it yours
+## Reel format settings — make it yours (advanced flags)
 
 The reel look is not one fixed format. Badge, title, captions, motion
 and background are all settings; the defaults are the format shown in
@@ -193,11 +228,13 @@ python matchsticks.py manga my-story --title "THREAD" --part 4 \
 
 Like the reel format, every part of the manga format is a setting —
 page colour, margin/gutter, panel border, header and end band on/off and
-text, caption colours/size, pop speed, BGM/rain/whoosh levels, encode
-quality — changeable per render with flags or per project in `style.json`
-under `"manga"`. There is no preset format — you set your own; the
-built-in values are only neutral starting points. Full guide and
-setting list:
+text, caption colours/size, accent line colour, title on every frame or
+first page only, per-scene crop focus/zoom and panel caption text,
+reaction holds, an optional hook teaser flash, pop speed,
+BGM/rain/whoosh levels, encode quality — changeable per render with
+flags or per project in `style.json` under `"manga"`. There is no preset
+format — you set your own; the built-in values are only neutral starting
+points. Full guide and setting list:
 [docs/MANGA-REEL.md](docs/MANGA-REEL.md).
 
 ## Audio

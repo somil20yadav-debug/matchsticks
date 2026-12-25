@@ -20,9 +20,18 @@ in the examples only as an example of one creator's choices.
 - The last page can carry a black **TO BE CONTINUED** band, and the reel
   ends holding on that full page.
 - Each panel gets a small white caption box with the punchy core of its
-  line. During the reel the active panel pops large over a darkened,
-  blurred page; the rest of the page stays dim behind it. Panels never
-  touch the frame edge, so nothing is clipped.
+  line — whole sentences only, never a cut fragment ("YOU ARE NOT WEAK,
+  BOY.", never "...BOY. YOU."). During the reel the active panel pops
+  large over a darkened, blurred page; the rest of the page stays dim
+  behind it. Panels never touch the frame edge, so nothing is clipped.
+- Crop focus is yours per scene: point the crop at the face (`cx, cy`),
+  zoom tighter, or pull back (`zoom` under 1) so a head that filled the
+  frame fits again over a blurred backdrop.
+- Hook and pacing are yours too: flash a strong frame first
+  (`--hook-teaser-scene`), hold a reaction panel longer (`--hold`), and
+  keep the series title on every frame or only while the first page
+  shows (`--title-first-page-only`). None of this is preset — the teaser
+  stays off until you pick a scene.
 - A live caption runs along the bottom (Anton, white, spoken word
   yellow). Timing comes from the voice files: each line is silence-trimmed
   into its slot, emotional lines (ellipses, questions) breathe longer.
@@ -92,6 +101,12 @@ instead of rendering the wrong thing.
 | End band | `--no-tbc` `--tbc-text "TO BE CONTINUED"` | `to_be_continued` / `to_be_continued_text` | on |
 | Live caption | `--no-caption` `--caption-size 64` | `caption_on` / `caption_size` | on, 64 |
 | Caption colours | `--caption-colour "#FFFFFF"` `--caption-active-colour "#FFD02A"` | `caption_colour` / `caption_active_colour` | white / yellow |
+| Accent colour | `--accent-colour "#D4AF37"` | `accent_colour` | red |
+| Title placement | `--title-first-page-only` | `title_every_frame` | every frame |
+| Per-scene crop focus | `--focus "11:0.5,0.4,0.8;15:0.5,0.35"` | `scene_focus` `{"11": [0.5, 0.4, 0.8]}` | auto centre |
+| Per-scene panel caption | — | `scene_captions` `{"15": "You are early."}` | auto, whole sentences |
+| Reaction hold | `--hold "11:1.5,15:2"` | `scene_hold` `{"11": 1.5}` | none |
+| Hook teaser | `--hook-teaser-scene 11` `--hook-teaser-seconds 1.2` | `hook_teaser_scene` / `hook_teaser_seconds` | off |
 | Pop speed | `--pop-speed 1.0` | `pop_speed` | 1.0 |
 | BGM level / duck | `--bgm-volume -24.5` `--bgm-duck 8.5` | `bgm_gain_db` / `bgm_duck_db` | −24.5dB / 8.5dB |
 | Rain level | `--rain-volume -40` | `rain_gain_db` | −40dB |
@@ -103,6 +118,13 @@ instead of rendering the wrong thing.
 # Your own look: white paper, wider margins, no end band, faster pops
 python matchsticks.py manga my-story --title "MY STORY" --part 1 \
     --page-colour "#FFFFFF" --margin 48 --no-tbc --pop-speed 1.4
+
+# Hook, focus and pacing: gold accent, scene 11 flashes first and holds,
+# its crop pulls back so the head fits, title only on the first page
+python matchsticks.py manga my-story --title "MY STORY" --part 2 \
+    --accent-colour "#D4AF37" --hook-teaser-scene 11 \
+    --focus "11:0.5,0.4,0.8;15:0.5,0.35" --hold "11:1.5,15:2" \
+    --title-first-page-only
 
 # Same look every time: put it in the project's style.json
 # {"manga": {"page_colour": "#FFFFFF", "margin": 48,

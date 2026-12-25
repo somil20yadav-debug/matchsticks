@@ -1,8 +1,10 @@
 """Matchsticks — local documentary & Shorts video engine (no paid API needed).
 
-One command: python matchsticks.py make <slug> --topic "..."
+Start here:  python matchsticks.py          (menu - choose by number)
+Advanced:    python matchsticks.py make <slug> --topic "..."
              python matchsticks.py make <slug> --pack a10-pack.json
              python matchsticks.py doctor
+             python matchsticks.py commands  (every command, one screen)
 """
 import json, os, subprocess, sys
 
@@ -18,6 +20,9 @@ def print_menu():
         MATCHSTICKS v{VERSION} — LOCAL VIDEO ENGINE (no paid API)
 ======================================================================
   START HERE
+    (no command) / menu    interactive menu: Shorts / Long / Manga,
+                               choose a format, time, colour, title, hook
+                               by number - no commands to write
     doctor                 setup check: what is present, what is missing, the fix
     make <slug> --topic "…"   one command: story-image-voice-caption-
                                audio-render-upload pack (with resume)
@@ -53,6 +58,9 @@ def print_menu():
                                (1080x1920; docs/MANGA-REEL.md)
                                --rain rain.ogg --shimmer-at 3,7 --crf 15
                                --no-caption --no-tbc --out reel.mp4
+                               --accent-colour "#D4AF37" --title-first-page-only
+                               --focus "11:0.5,0.4,0.8" --hold "11:1.5"
+                               --hook-teaser-scene 11 --hook-teaser-seconds 1.2
                                (or per project in style.json under "manga")
     card title --text "…" [--subtitle "…"] [--vertical] [--out card.mp4]
                            optional HyperFrames title/hero/post-credit card (5-10s)
@@ -126,7 +134,12 @@ def _card(args):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    if not argv or argv[0] in ("menu", "help", "-h", "--help"):
+    if not argv or argv[0] in ("menu", "wizard", "start"):
+        # The menu is the front door: choose by number, write no command.
+        import wizard
+        wizard.run_wizard()
+        return 0
+    if argv[0] in ("help", "commands", "-h", "--help"):
         print_menu(); return 0
     if argv[0] in ("--version", "version"):
         print(VERSION); return 0

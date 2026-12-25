@@ -78,6 +78,6 @@ fi
 echo
 echo "Done. Next steps:"
 echo "  cd ${INSTALL_DIR}                              # if you are not already there"
-echo "  .venv/bin/python matchsticks.py menu           # all commands in one place"
+echo "  .venv/bin/python matchsticks.py                # open the menu, choose by number"
 echo "  .venv/bin/python matchsticks.py make examples/demo --pack examples/demo/pack.json --mock --draft"
 echo "Update later by re-running the same one-line install command."
