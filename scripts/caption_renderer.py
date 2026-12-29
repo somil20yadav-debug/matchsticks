@@ -100,17 +100,14 @@ class CaptionEngine:
                 except ValueError:
                     continue
 
-        cur_words = []
-        for w in words:
-            cur_words.append(w)
-            txt = w["word"]
-            ends_sentence = txt.endswith((".", "?", "!"))
-            ends_clause = txt.endswith((",", ";", ":"))
-            if len(cur_words) >= 4 or (len(cur_words) >= 2 and ends_clause) or ends_sentence:
-                self._add_chunk(cur_words)
-                cur_words = []
-        if cur_words:
-            self._add_chunk(cur_words)
+        # Retention research chunking: 2-5 words, <=38 chars a line
+        # (scripts/retention.py; style.json "retention" can change it).
+        try:
+            import retention as _retention
+        except ImportError:
+            from scripts import retention as _retention
+        for chunk in _retention.chunk_words(words):
+            self._add_chunk(chunk)
 
     def _add_chunk(self, words_list):
         if not words_list:

@@ -30,6 +30,12 @@ def doctor():
                  importlib.util.find_spec("faster_whisper") is not None, "",
                  "pip install faster-whisper (or -r requirements-local.txt) "
                  "— without it captions follow scene timing and can drift"))
+    # WhisperX forced alignment is a further optional step (model
+    # download on first use); report it, never require it.
+    rows.append(("optional caption-align whisperx",
+                 importlib.util.find_spec("whisperx") is not None, "",
+                 "pip install whisperx only if you accept the aligner "
+                 "model download; captions work without it"))
     for mod, pkg in LOCAL_PACKAGES:
         rows.append((f"optional local {pkg}", importlib.util.find_spec(mod) is not None, "",
                      "pip install -r requirements-local.txt (only for local Kokoro/GPU)"))
@@ -195,8 +201,20 @@ def thumbnail_status(project_dir):
     for name in THUMBNAIL_FILES:
         path = os.path.join(exports, name)
         if os.path.exists(path):
+            # Research default: at least 1280x720 (YouTube downsamples
+            # smaller Test & Compare variants). Warn, never block.
+            warning = None
+            try:
+                from PIL import Image
+                with Image.open(path) as img:
+                    if img.width < 1280 or img.height < 720:
+                        warning = (f"THUMBNAIL SMALL: {img.width}x"
+                                   f"{img.height}, research default is "
+                                   "at least 1280x720")
+            except Exception:
+                pass
             return {"present": True, "path": path, "source": "separate_file",
-                    "warning": None}
+                    "warning": warning}
     meta = {}
     meta_path = os.path.join(project_dir, "pack_meta.json")
     if os.path.exists(meta_path):
@@ -245,6 +263,16 @@ def quality_check(project_dir):
                     problems.append(f"{f} is almost entirely black (black frame risk)")
     except Exception as e:
         warnings.append(f"black-frame check could not run: {e}")
+    # Retention hook contract: first line must be the hook, not a
+    # greeting/CTA (under 60% viewed-vs-swiped rarely performs).
+    try:
+        import retention as _retention
+    except ImportError:
+        from scripts import retention as _retention
+    if scenes:
+        for problem in _retention.validate_hook_opening(
+                scenes[0]["text"]):
+            warnings.append(f"hook: {problem}")
     cap = caption_sync_check(project_dir)
     warnings += cap["problems"]
     vo = os.path.join(project_dir, "VO.wav")
@@ -312,6 +340,7 @@ def _normalise_pack(pack):
                 "thumbnail_ideas": [t.get("prompt", "") for t in packaging.get("thumbnails", [])
                                     if isinstance(t, dict)],
                 "thumbnail_spec": packaging.get("thumbnail_spec"),
+                "retention": pack.get("retention"),
                 "style": {"font": "anton", "caption_style": "minimal",
                           "camera": "slow-zoom-in"},
                 "scenes": scenes}
@@ -350,6 +379,7 @@ def import_pack(pack_path, project_dir):
     meta = {"title": pack.get("title", ""), "source": pack.get("source", "a10-pack"),
             "thumbnail_ideas": pack.get("thumbnail_ideas", []),
             "thumbnail_spec": pack.get("thumbnail_spec"),
+            "retention": pack.get("retention"),
             "tags": pack.get("tags", [])}
     with open(os.path.join(project_dir, "pack_meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=2, ensure_ascii=False)
@@ -411,8 +441,21 @@ def upload_pack(project_dir, title=None):
         thumb = thumbnail_status(project_dir)
         if thumb["present"]:
             f.write(f"\nTHUMBNAIL: {thumb['path']} (separately generated file)\n")
+            if thumb["warning"]:
+                f.write(thumb["warning"] + "\n")
         else:
             f.write(f"\n{thumb['warning']}\n")
+        # Retention metadata for upload: pin the A/B comment question
+        # (65% of comments arrive day one), end on the next episode.
+        retention_meta = meta.get("retention") or {}
+        prompt = (retention_meta.get("comment_prompt") or {}).get(
+            "pinned_comment")
+        if prompt:
+            f.write(f"\nPINNED COMMENT (pin at upload): {prompt}\n")
+        end_hook = retention_meta.get("end_hook") or {}
+        if end_hook.get("question"):
+            f.write(f"END HOOK: {end_hook['question']} "
+                    f"(next episode: {end_hook.get('next_episode_id')})\n")
     return {"title": title, "srt": os.path.join(out, "captions.srt"),
             "upload_txt": os.path.join(out, "upload.txt"), "chapters": len(chapters),
             "thumbnail": thumb}

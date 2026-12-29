@@ -37,6 +37,7 @@ from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import retention
 import scene_timing
 import word_timing
 
@@ -44,7 +45,7 @@ PRESETS = {"long": (1920, 1080), "short": (1080, 1920)}
 MAX_ZOOM = 1.12          # headroom the prepared image is scaled to, once
 CROSSFADE_SECONDS = 0.45
 LIVE_WORD_COLOUR = (255, 208, 42)   # #FFD02A, channel caption lock
-CAPTION_WORDS_PER_CHUNK = 6
+CAPTION_WORDS_PER_CHUNK = 5  # retention research: 2-5 word chunks
 
 
 def _font_path():
@@ -171,8 +172,16 @@ def _caption_state(scene_words, caption, t_global, progress):
 def render(project_dir, scenes, preset="long", draft=False, style=None,
            audio=None, quality="high", workers=None,
            auto_word_timing=True, word_model_factory=None,
-           auto_split=True, scene_cap=scene_timing.MAX_SCENE_SECONDS):
+           auto_split=True, scene_cap=None):
     style = style or {}
+    if scene_cap is None:
+        # Retention setting by format (reel 4s, long 8s research caps),
+        # never looser than the renderer's own 6s split cap; an explicit
+        # scene_cap from the caller always wins.
+        settings = retention.resolve_retention_settings(
+            project_dir=project_dir)
+        scene_cap = min(retention.scene_max_hold(preset, settings),
+                        scene_timing.MAX_SCENE_SECONDS)
     w, h = PRESETS[preset]
     fps = 12 if draft else 24
     if draft:

@@ -56,7 +56,8 @@ code run before anything is chosen.
 | `scripts/reel_frame.py` | Draw one frame: badge/title header, scene box with gentle zoom, blur-fit panel, live caption |
 | `scripts/shorts_scenes.py` | Project input: slice `mix.wav`, read `SHOTS.tsv`, match scenes from `edl.json` / `SCENES.tsv` |
 | `scripts/caption_renderer.py` | Caption engine + font resolving, shared by shorts and long |
-| `scripts/word_timing.py` | Exact word timing (`WORDS.tsv`) from the voiceover via faster-whisper when installed |
+| `scripts/retention.py` | Retention research settings (`style.json` `"retention"`): hook timeline, intro window, caption chunks, scene hold caps, end hook, comment prompt, thumbnail defaults + validators |
+| `scripts/word_timing.py` | Exact word timing (`WORDS.tsv`): faster-whisper `small`/`hi`/script-prompt recipe, Roman script words mapped scene by scene, settings in style.json `"whisper"` (enabled/model/language/align); optional WhisperX forced alignment (permissive aligners only, opt-in download) |
 
 ### Manga reel engine (1080x1920, see `docs/MANGA-REEL.md`)
 

@@ -1,7 +1,9 @@
 # Optional local models — Kokoro voice / GPU images, plus faster-whisper.
-# faster-whisper stays optional to INSTALL (it downloads a model), but when
-# it is present the pipeline/renderer automatically generate exact WORDS.tsv
-# word timing from VO.wav — no manual step. Without it, captions fall back
+# faster-whisper stays optional to INSTALL (default model "small" is a
+# ~484 MB download on first use; style.json "whisper" can pick another
+# model/language or turn it off), but when it is present the
+# pipeline/renderer automatically generate exact WORDS.tsv word timing
+# from VO.wav — no manual step. Without it, captions fall back
 # to scene-timing estimates and QC/render warn loudly that sync can drift.
 # Doctor reports what is missing and the fix.
 faster-whisper>=1.0.0
@@ -9,3 +11,10 @@ kokoro>=0.9.0
 torch
 diffusers
 transformers
+# whisperx (OPTIONAL, not installed by default): forced alignment for
+# word timing, research precision/recall 84.1/60.3 vs Whisper 78.9/52.1.
+# Downloads aligner models on first use, so it stays commented out until
+# the creator opts in. Only permissive aligners are used in code
+# (ai4bharat/indicwav2vec-hindi Apache-2.0, WAV2VEC2_ASR_BASE_960H MIT);
+# CC-BY-NC defaults and pyannote diarization are never used.
+# whisperx

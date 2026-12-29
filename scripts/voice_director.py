@@ -304,19 +304,30 @@ def convert_to_broadcast_wav(in_path, out_wav):
     return out_wav
 
 
-def run_whisper_alignment(wav_path, out_tsv):
+def run_whisper_alignment(wav_path, out_tsv, project_dir=None):
     """Aligns VO.wav into WORDS.tsv with exact word timestamps.
 
-    Delegates to word_timing (the one place that talks to faster-whisper).
-    Missing faster-whisper is a clear, actionable error here -- this is an
-    explicit ingest/synthesize command, so failing loudly beats silently
-    writing scene-estimate timing.
+    Delegates to word_timing (the one place that talks to faster-whisper):
+    small model, language hi, script prompt, Roman words mapped scene by
+    scene (style.json "whisper" can change/off it). Missing faster-whisper
+    is a clear, actionable error here -- this is an explicit
+    ingest/synthesize command, so failing loudly beats silently writing
+    scene-estimate timing.
     """
     print("Aligning speech timestamps with faster-whisper...")
     try:
         import word_timing
     except ImportError:
         from scripts import word_timing
+    if project_dir:
+        report = word_timing.ensure_word_timing(project_dir, force=True)
+        if report["source"] != "whisper-words":
+            sys.exit(f"[ERROR] {report['warning']}")
+        if report["warning"]:
+            print(f"[captions] {report['warning']}")
+        words = word_timing.load_words(report["words_file"])
+        print(f"[OK] Generated {len(words)} aligned words -> {out_tsv}")
+        return words
     try:
         words = word_timing.transcribe_words(wav_path)
     except word_timing.WordTimingUnavailable as e:
@@ -403,7 +414,7 @@ def process_voice(slug, mode="ingest", engine="edge", input_file=None, voice_nam
         print(f"[OK] Ingested voiceover -> {dest_vo}")
 
     # Generate WORDS.tsv
-    words = run_whisper_alignment(dest_vo, words_tsv)
+    words = run_whisper_alignment(dest_vo, words_tsv, project_dir=project_dir)
     update_scene_timings(project_dir, words)
     print(f"\n[SUCCESS] Voice pipeline complete for '{slug}'! Ready for Sound Director & Master Render.\n")
 

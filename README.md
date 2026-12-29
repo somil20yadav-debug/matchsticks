@@ -4,7 +4,7 @@
 Created & developed by [Somil Yadav](https://github.com/somil20yadav-debug).
 
 ![Version](https://img.shields.io/badge/version-1.3.0-blue)
-![Tests](https://img.shields.io/badge/tests-86%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-93%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Licence](https://img.shields.io/badge/licence-MIT-green)
 
@@ -150,8 +150,9 @@ For local Whisper caption timing, Kokoro voice, or GPU image generation:
 pip install -r requirements-local.txt
 ```
 
-faster-whisper is optional to install (it downloads a model), but when
-present its use is automatic and mandatory — there is no manual ingest
+faster-whisper is optional to install (the default `small` model is a
+~484 MB download on first use), but when present its use is automatic
+and mandatory — there is no manual ingest
 step to forget. Without it the engine still runs, but captions fall back
 to scene-timing estimates and `doctor`, `captions`, `qc` and the render
 report all warn loudly that sync can drift from the voice.
@@ -294,7 +295,13 @@ Example: [examples/demo/pack.json](examples/demo/pack.json).
 through the code, which file owns what, where a new setting or menu
 choice belongs, and where to look first when something breaks.
 
-## Tests — 86 passing
+## Retention settings — research defaults, your format
+
+Measured retention research (Manus, 29 Dec 2026) ships as defaults you can change per project in `style.json` under `"retention"`: a 0-3s hook contract (proposition by 0.5s, first words by 1.0s, pattern break by 1.5s; under 60% viewed-vs-swiped rarely performs), a 30s long-video intro window with no brand animation, caption chunks of 2-5 words on lines up to 38 characters, scene hold caps (reel 4s, long 8s, manga 6s), an end-hook hold with a required next-episode ID for series, one A/B comment prompt (pinned at upload, on screen at most 2.5s), and thumbnail defaults (at least 1280x720, subject about a third of the frame, 8:1 contrast). QC warns when the first line is a greeting instead of the hook.
+
+Caption sync: the proven recipe runs by default — faster-whisper `small` (CPU int8, ~484 MB model download once), `language="hi"`, the TTS script passed as the spelling prompt, and the heard word times mapped scene by scene onto the script's Roman words in `WORDS.tsv`, so captions show the script text lighting up on the voice. Per project in `style.json` under `"whisper"` you can change it: `{"enabled": true, "model": "small", "language": "hi", "align": false}` (`language: ""` auto-detects; turning `enabled` off or any transcription failure falls back to scene timing with a loud `CAPTION SYNC` warning, never silently). WhisperX forced alignment (`align`) is optional and off by default — it downloads aligner models, so it only runs when explicitly requested, and only permissive-licence aligners are used (`ai4bharat/indicwav2vec-hindi` Apache-2.0, `WAV2VEC2_ASR_BASE_960H` MIT); CC-BY-NC defaults and pyannote diarization are never used. Romanised Hinglish alignment quality is reported honestly as `fallback`.
+
+## Tests — 102 passing
 
 ```bash
 python -m unittest discover -s tests -v
