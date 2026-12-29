@@ -4,7 +4,7 @@
 Created & developed by [Somil Yadav](https://github.com/somil20yadav-debug).
 
 ![Version](https://img.shields.io/badge/version-1.3.0-blue)
-![Tests](https://img.shields.io/badge/tests-82%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-86%20passing-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![Licence](https://img.shields.io/badge/licence-MIT-green)
 
@@ -288,7 +288,13 @@ error; a wrong video is never made silently. After rendering,
 `matchsticks_report.json` comes back for A10 to read.
 Example: [examples/demo/pack.json](examples/demo/pack.json).
 
-## Tests — 54 passing
+## How it works
+
+[ARCHITECTURE.md](ARCHITECTURE.md) is the map: how a video flows
+through the code, which file owns what, where a new setting or menu
+choice belongs, and where to look first when something breaks.
+
+## Tests — 86 passing
 
 ```bash
 python -m unittest discover -s tests -v

@@ -137,7 +137,10 @@ def main(argv=None):
     if not argv or argv[0] in ("menu", "wizard", "start"):
         # The menu is the front door: choose by number, write no command.
         import wizard
-        wizard.run_wizard()
+        try:
+            wizard.run_wizard()
+        except (EOFError, KeyboardInterrupt):
+            print("\nBye - nothing was made.")
         return 0
     if argv[0] in ("help", "commands", "-h", "--help"):
         print_menu(); return 0
